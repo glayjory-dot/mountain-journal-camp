@@ -1,0 +1,12 @@
+/* This cache and worker are limited to the mountain-journal-camp repository. */
+const PREFIX="mountain-journal-camp-";
+const CACHE=PREFIX+"v1.4.0-1";
+const FILES=["./","./index.html","./visual.css","./visual.js","./manifest.webmanifest","./assets/camp.webp","./assets/gear-atlas.webp","./assets/icon-192.png","./assets/icon-512.png"];
+self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(FILES.map(x=>new Request(x,{cache:"reload"})));await self.skipWaiting();})()));
+self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(PREFIX)&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
+self.addEventListener("fetch",e=>{
+ const u=new URL(e.request.url);if(e.request.method!=="GET"||!u.href.startsWith(self.registration.scope))return;
+ if(e.request.mode==="navigate"){e.respondWith(fetch(e.request).then(r=>{if(!r.ok)return r;const copy=r.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put("./index.html",copy)));return r;}).catch(()=>caches.open(CACHE).then(c=>c.match("./index.html"))));return;}
+ if(!FILES.some(f=>new URL(f,self.registration.scope).href===u.href))return;
+ e.respondWith(caches.open(CACHE).then(async c=>{const cached=await c.match(e.request);if(cached)return cached;const r=await fetch(e.request);if(r.ok)await c.put(e.request,r.clone());return r;}));
+});

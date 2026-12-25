@@ -1,9 +1,15 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>山嵐手帳｜露營人生 V1.3.0</title><style>
+<title>山嵐手帳｜山林現場 V1.4.0</title><style>
 :root{color-scheme:light;--paper:#f4f1e9;--forest:#315b48;--ink:#252d29;--line:#d9d4c8;--muted:#66746d}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif}header{background:var(--forest);color:#fff;padding:20px 16px}header>div{max-width:720px;margin:auto}h1{font-size:1.5rem;margin:0}h2{font-size:1.22rem;color:var(--forest);margin:0 0 12px}h3{margin:12px 0 5px}p{margin:8px 0}main{max-width:720px;margin:auto;padding:16px}section{background:#fffdf9;border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.86rem}select,button{width:100%;font:inherit;border-radius:9px;padding:10px 12px;min-height:45px}select{border:1px solid var(--line);background:#fff;color:var(--ink)}button{border:1px solid var(--forest);color:#fff;background:var(--forest);cursor:pointer;font-weight:bold}button:disabled{opacity:.4;cursor:not-allowed}.outline{background:transparent;color:var(--forest)}.choice{background:#eef4ed;color:var(--ink);border-color:#c6d8cb;text-align:left;margin:8px 0}.choice span{display:block;font-size:.82rem;font-weight:normal;color:var(--muted);margin-top:4px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.metric{border:1px solid var(--line);padding:6px;text-align:center;border-radius:8px;font-size:.83rem}.metric strong{display:block;font-size:1.3rem}.muted{color:var(--muted);font-size:.86rem}.note{background:#e5efe6;border-radius:10px;padding:10px;margin:12px 0}.bar{height:8px;background:#dfe6df;border-radius:10px;overflow:hidden;margin:10px 0}.bar div{height:100%;background:var(--forest)}@media(max-width:420px){.grid{grid-template-columns:1fr}}</style></head>
-<body><header><div><h1>⛺ 山嵐手帳</h1><div>V1.3.0・露營人生與裝備工坊</div></div></header><main><div class="grid" style="margin-bottom:12px"><button id="lifeNav" onclick="Phase2Preview.tab(&quot;life&quot;)">人生旅程</button><button id="expNav" class="outline" onclick="Phase2Preview.tab(&quot;exp&quot;)">遠征企劃</button><button id="gearNav" class="outline" onclick="Phase2Preview.tab(&quot;gear&quot;)">裝備工坊</button></div><section><p class="muted">此獨立試玩整合第一至第三階段，不包含原遊戲地圖、商店及露營現場。所有價格、年齡、地點及資格為遊戲設定。</p><p class="muted" id="activeTime">本機活躍遊玩時間：0.00 小時</p><div class="grid"><button class="outline" onclick="Phase2Preview.export()">匯出試玩存檔</button><button class="outline" onclick="document.getElementById(&quot;phase2Import&quot;).click()">匯入試玩存檔</button></div><input id="phase2Import" type="file" accept=".json,application/json" hidden onchange="Phase2Preview.import(this)"></section><section id="expInfo" hidden><p class="muted">這是前述擴充引擎的獨立試玩，不含原版地圖、商店及露營現場。所有數值為虛構遊戲設定；試玩允許挑選所有營地，難度仍須依序認證。</p><div id="count"></div></section><div id="app" hidden></div><div id="lifeApp"></div><div id="gearApp" hidden></div></main>
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif}header{background:var(--forest);color:#fff;padding:20px 16px}header>div{max-width:720px;margin:auto}h1{font-size:1.5rem;margin:0}h2{font-size:1.22rem;color:var(--forest);margin:0 0 12px}h3{margin:12px 0 5px}p{margin:8px 0}main{max-width:720px;margin:auto;padding:16px}section{background:#fffdf9;border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.86rem}select,button{width:100%;font:inherit;border-radius:9px;padding:10px 12px;min-height:45px}select{border:1px solid var(--line);background:#fff;color:var(--ink)}button{border:1px solid var(--forest);color:#fff;background:var(--forest);cursor:pointer;font-weight:bold}button:disabled{opacity:.4;cursor:not-allowed}.outline{background:transparent;color:var(--forest)}.choice{background:#eef4ed;color:var(--ink);border-color:#c6d8cb;text-align:left;margin:8px 0}.choice span{display:block;font-size:.82rem;font-weight:normal;color:var(--muted);margin-top:4px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.metric{border:1px solid var(--line);padding:6px;text-align:center;border-radius:8px;font-size:.83rem}.metric strong{display:block;font-size:1.3rem}.muted{color:var(--muted);font-size:.86rem}.note{background:#e5efe6;border-radius:10px;padding:10px;margin:12px 0}.bar{height:8px;background:#dfe6df;border-radius:10px;overflow:hidden;margin:10px 0}.bar div{height:100%;background:var(--forest)}@media(max-width:420px){.grid{grid-template-columns:1fr}}</style><meta name="theme-color" content="#263e2d"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="stylesheet" href="./visual.css"></head>
+<body><header><div><div><h1>⛺ 山嵐手帳</h1><div class="brand-caption">露營人生 · V1.4.0</div></div><div class="header-stats"><span id="headFund">💰 —</span><span id="headEnergy">⚡ —</span><span id="headMood">⛺ —</span></div></div></header>
+<main>
+<div class="world-scene"><div class="scene-picture" id="scenePicture" data-time="dusk" data-weather="clear"><img class="camp-art" src="./assets/camp.webp" alt="山林間的帳篷、營火石圈、木桌與溪流" width="1440" height="810"><div class="weather-layer"></div><div id="campFire" class="flames"><i class="fire-glow"></i><i class="flame"></i><i class="flame"></i><i class="flame"></i><i class="spark"></i><i class="spark"></i><i class="spark"></i></div><div class="scene-top"><div><div class="scene-location" id="sceneLocation">台灣山林</div><div class="scene-meta" id="sceneMeta">露營人生</div></div><span class="scene-phase" id="scenePhase">行前準備</span></div><button class="hotspot" data-site="tent" onclick="ShanlanVisual.workshop('pack')">⛺ 帳篷</button><button id="fireHotspot" class="hotspot" data-site="fire" onclick="ShanlanVisual.toggleFire()" aria-pressed="false">🔥 營火</button><button class="hotspot" data-site="food" onclick="ShanlanVisual.workshop('food')">🍳 炊事</button></div><div class="scene-summary"><span class="avatar" aria-hidden="true" style="background-position:100% 100%"></span><div class="scene-copy"><strong id="sceneTitle">整理行囊，準備出發</strong><small id="sceneText">點選場景探索露營生活。</small></div><button id="sceneCTA" class="scene-cta" onclick="ShanlanVisual.resume()">規劃遠征</button></div><div class="scene-notice" id="sceneNotice" role="status"></div></div>
+<nav class="world-nav" aria-label="遊戲主選單"><button id="mapNav" onclick="Phase2Preview.tab('map')"><span class="nav-icon">🗺️</span>探索地圖</button><button id="expNav" class="outline" onclick="Phase2Preview.tab('exp')"><span class="nav-icon">🏕️</span>遠征現場</button><button id="lifeNav" class="outline" onclick="Phase2Preview.tab('life')"><span class="nav-icon">📖</span>人生旅程</button><button id="gearNav" class="outline" onclick="Phase2Preview.tab('gear')"><span class="nav-icon">🎒</span>裝備工坊</button></nav>
+<div id="mapApp"></div><section id="expInfo" hidden><div id="count"></div></section><div id="app" hidden></div><div id="lifeApp" hidden></div><div id="gearApp" hidden></div>
+<section class="save-tools"><details><summary>存檔與遊戲設定</summary><p class="muted" id="activeTime">本機活躍遊玩時間：0.00 小時</p><div class="grid"><button class="outline" onclick="Phase2Preview.export()">匯出試玩存檔</button><button class="outline" onclick="document.getElementById('phase2Import').click()">匯入試玩存檔</button></div><input id="phase2Import" type="file" accept=".json,application/json" hidden onchange="Phase2Preview.import(this)"><p class="muted">V1.4.0 圖像化試玩：整合三階段系統，營地共用場景插畫；日夜及天氣為遊戲情境視覺，不是即時氣象。遊戲地點、設定與數值均為虛構。</p></details></section>
+</main>
 <script>/* 山嵐手帳 長線玩法擴充 V1.1.0 Phase 1
  * 不依賴網路、不改原遊戲資料；須置於原始遊戲 script 之後。
  */
@@ -172,7 +178,7 @@ function render(){
   }else{const s=l.selected,c=CAMPS.find(x=>x.id===s.camp),p=A.PROFILES.find(x=>x.id===s.profile),m=A.makeMission(c,s.season,s.profile,s.tier),gate=A.unlock(l,m,10);
     html+='<section><h2>選擇遠征</h2><div class="grid"><label>營地<select onchange="pick(&quot;camp&quot;,this.value)">'+CAMPS.map(x=>option(x.id,x.name,x.id===s.camp)).join("")+'</select></label><label>季節<select onchange="pick(&quot;season&quot;,this.value)">'+A.SEASONS.map((x,i)=>option(i,x+"季",i===s.season)).join("")+'</select></label><label>流派<select onchange="pick(&quot;profile&quot;,this.value)">'+A.PROFILES.map(x=>option(x.id,x.name,x.id===s.profile)).join("")+'</select></label><label>難度<select onchange="pick(&quot;tier&quot;,this.value)">'+A.TIERS.map((x,i)=>option(i,x.name+"（"+x.steps+" 個情境）",i===s.tier)).join("")+'</select></label></div><p class="note">'+esc(p.desc)+'。通過條件：'+Object.entries(p.goal).map(([k,v])=>names[k]+' ≥ '+v).join("、")+'；評分 ≥ '+A.TIERS[s.tier].score+'</p>'+(l.records[m.id]?'<p class="muted">最佳評分 '+l.records[m.id].score+'</p>':"")+(!gate.ok?'<p class="muted">'+esc(gate.reason)+'</p>':"")+'<button '+(gate.ok?"":"disabled")+' onclick="start()">開始遊玩</button></section>';
   }
-  document.getElementById("app").innerHTML=html;
+  document.getElementById("app").innerHTML=html;window.ShanlanVisual?.refresh();
 }
 render();
 </script><script>
@@ -681,7 +687,9 @@ const fmt=x=>Number(x).toFixed(2).replace(/\.?0+$/,"");
 const CSS='<style>.gear-card{background:#fffdf8;color:#26362d;border:1px solid #ddd6c7;border-radius:13px;padding:13px;margin:0 0 10px}.gear-card h2{font-size:1.08rem;color:#315b48;margin:0 0 8px}.gear-small{font-size:.82rem;color:#69746c}.gear-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.gear-card select{padding:8px;min-height:42px;background:#fff;color:#264234;border:1px solid #d9d6ca;border-radius:8px;font:inherit;width:100%}.gear-actions{display:flex;flex-wrap:wrap;gap:6px}.gear-btn{min-height:42px;padding:7px 10px;background:#315b48;color:#fff;border:1px solid #315b48;border-radius:9px;cursor:pointer;font-size:.86rem;font-weight:650}.gear-btn:disabled{opacity:.43;cursor:not-allowed}.gear-btn.alt{background:#fff;color:#315b48}.gear-note{background:#eaf1e8;padding:9px;border-radius:9px;margin-top:8px}.gear-meter{height:8px;background:#e4e0d7;border-radius:20px;overflow:hidden}.gear-meter div{height:100%;background:#588b6e}.gear-tag{display:inline-block;margin:3px 4px 3px 0;padding:3px 7px;border-radius:8px;background:#e6efe9;color:#315b48;font-size:.78rem}.gear-item{background:#fff;border:1px solid #e3ddd1;border-radius:9px;padding:10px;margin:7px 0}.gear-item h3{margin:0;font-size:1rem}@media(max-width:400px){.gear-grid{grid-template-columns:1fr}.gear-btn{flex:1}}</style>';
 function createUI(env){
  let pane="pack",slot="all",market="north",note="";
- const card=(title,body)=>'<section class="gear-card"><h2>'+esc(title)+'</h2>'+body+'</section>';
+ const artSlot={tent:0,sleep:1,bag:2,stove:3,cookware:4,light:5,shelter:6,table:7,chair:8,food:9,coffee:10};
+ const art=k=>{let i=artSlot[k];return i===undefined?"":'<span class="item-art" aria-hidden="true" style="background-position:'+(i%4*100/3)+'% '+(Math.floor(i/4)*50)+'%"></span>'};
+ const card=(title,body,icon)=>'<section class="gear-card">'+art(icon)+'<h2>'+esc(title)+'</h2>'+body+'</section>';
  const opt=(value,label,selected)=>'<option value="'+esc(value)+'" '+(selected?"selected":"")+'>'+esc(label)+'</option>';
  const action=(label,cmd,off=false,alt=false)=>'<button class="gear-btn '+(alt?"alt":"")+'" '+(off?"disabled ":"")+'onclick="ShanlanGearUI.act('+esc(JSON.stringify(cmd))+')">'+esc(label)+'</button>';
  const tags=i=>Object.entries(i.stats).filter(([k,v])=>v).map(([k,v])=>'<span class="gear-tag">'+G.STATS[k]+' +'+v+'</span>').join("");
@@ -708,13 +716,13 @@ function createUI(env){
       '<p>重量 <strong>'+fmt(p.kg)+'</strong> / '+p.limitKg+' kg</p><div class="gear-meter"><div style="width:'+Math.min(100,p.kg/p.limitKg*100)+'%;background:'+(p.kg>p.limitKg?"#bf654c":"#588b6e")+'"></div></div><p>收納 <strong>'+fmt(p.litres)+'</strong> / '+p.limitL+' L</p><div class="gear-meter"><div style="width:'+Math.min(100,p.litres/p.limitL*100)+'%;background:'+(p.litres>p.limitL?"#bf654c":"#588b6e")+'"></div></div>'+
       '<p class="gear-note">'+esc(G.gate(g,v)||"符合此交通方式遊戲承載限制。")+'</p><div>'+Object.entries(p.scores).map(([k,n])=>'<span class="gear-tag">'+G.STATS[k]+' '+n+'</span>').join("")+'</div><div>'+Object.entries(p.effects).map(([k,n])=>'<span class="gear-tag">'+({energy:"出發體力",safety:"防護效果",mood:"氛圍",cook:"料理加成"}[k])+' '+(n>0?"+":"")+n+'</span>').join("")+'</div>');
    html+=card("實際攜帶",Object.entries(G.SLOTS).map(([k,n])=>{const id=g.equipped[k],i=G.byId[id];const inv=G.ITEMS.filter(x=>x.slot===k&&Object.hasOwn(g.inventory,x.id));
-    return '<div class="gear-item"><h3>'+n+'：'+esc(i?i.name:"未裝備")+'</h3>'+(i?'<p class="gear-small">耐久 '+g.inventory[id]+'% · '+fmt(i.g/1000)+' kg · '+i.l+' L</p>':'')+
+    return '<div class="gear-item">'+art(k)+'<h3>'+n+'：'+esc(i?i.name:"未裝備")+'</h3>'+(i?'<p class="gear-small">耐久 '+g.inventory[id]+'% · '+fmt(i.g/1000)+' kg · '+i.l+' L</p>':'')+
     '<div class="gear-actions">'+inv.filter(x=>x.id!==id).map(x=>action("換裝 "+x.name,{type:"equip",id:x.id},busy||g.inventory[x.id]<=0,true)).join("")+(id?action("卸下",{type:"unequip",slot:k},busy,true):"")+'</div></div>';
    }).join(""));
   }else if(pane==="shop"){
    html+=card("按裝備分類",'<select aria-label="裝備分類" onchange="ShanlanGearUI.filter(this.value)">'+opt("all","全部裝備",slot==="all")+Object.entries(G.SLOTS).map(([id,n])=>opt(id,n,id===slot)).join("")+'</select><p class="gear-small">新品耐久 100%；二手購價 65%、耐久 70%；出售價受耐久影響，避免買賣無限獲利。</p>');
    html+=G.ITEMS.filter(i=>slot==="all"||i.slot===slot).map(i=>{const o=Object.hasOwn(g.inventory,i.id),eq=g.equipped[i.slot]===i.id,repair=G.repairCost(g,i.id);
-     return card(i.name,costTag(i)+tags(i)+'<p class="gear-small">'+(o?"已擁有｜耐久 "+g.inventory[i.id]+"%"+(eq?"｜使用中":""):"工坊經驗需 "+i.reqXp)+'</p><div class="gear-actions">'+
+     return card(i.name,art(i.slot)+costTag(i)+tags(i)+'<p class="gear-small">'+(o?"已擁有｜耐久 "+g.inventory[i.id]+"%"+(eq?"｜使用中":""):"工坊經驗需 "+i.reqXp)+'</p><div class="gear-actions">'+
        (o?action("配裝",{type:"equip",id:i.id},busy||eq||g.inventory[i.id]<=0)+action("維修 "+repair,{type:"repair",id:i.id},busy||!repair||life.stats.fund<repair,true)+action("出售 "+G.sellPrice(g,i.id),{type:"sell",id:i.id},busy||eq,true):
        action("新品 "+G.gearPrice(i.id,false),{type:"buy",id:i.id},busy||g.gearXp<i.reqXp||life.stats.fund<G.gearPrice(i.id,false))+action("二手 "+G.gearPrice(i.id,true),{type:"buy",id:i.id,used:true},busy||g.gearXp<i.reqXp||life.stats.fund<G.gearPrice(i.id,true),true))+'</div>');
    }).join("");
@@ -722,7 +730,7 @@ function createUI(env){
    const m=G.MARKETS.find(x=>x.id===market)||G.MARKETS[0];
    html+=card("食材補給",'<select aria-label="區域補給" onchange="ShanlanGearUI.market(this.value)">'+G.MARKETS.map(x=>opt(x.id,x.name,x.id===m.id)).join("")+'</select><div class="gear-actions" style="margin-top:8px">'+m.stock.map(id=>{const i=G.ingBy[id];return action(i.name+" $"+i.price+" ["+(g.ingredients[id]||0)+"]",{type:"ingredient",id,market:m.id},busy||life.stats.fund<i.price,true)}).join("")+'</div>');
    html+=card("料理研發",'<p class="gear-small">料理會消耗食材及爐具／炊具耐久。首次完成可累積較多料理經驗，解鎖進階食譜。便當可裝入最多六份，重量與體積會計入配裝。</p>'+G.RECIPES.map(r=>{const unlocked=g.cookXp>=r.reqXp,ingredients=Object.entries(r.req).map(([id,qty])=>G.ingBy[id].name+" "+(g.ingredients[id]||0)+"/"+qty).join(" · "),n=g.meals[r.id]||0,q=g.packed[r.id]||0;
-     return '<div class="gear-item"><h3>'+esc(r.name)+'</h3><p class="gear-small">需料理經驗 '+r.reqXp+' · '+esc(ingredients)+'</p><p class="gear-small">成品 '+n+'（已裝入 '+q+'）· 體力 +'+r.stamina+'／心情 +'+r.mood+' · '+fmt(r.g/1000)+'kg / '+r.l+'L</p><div class="gear-actions">'+
+     return '<div class="gear-item">'+art(r.id.includes("coffee")?"coffee":"food")+'<h3>'+esc(r.name)+'</h3><p class="gear-small">需料理經驗 '+r.reqXp+' · '+esc(ingredients)+'</p><p class="gear-small">成品 '+n+'（已裝入 '+q+'）· 體力 +'+r.stamina+'／心情 +'+r.mood+' · '+fmt(r.g/1000)+'kg / '+r.l+'L</p><div class="gear-actions">'+
        action("製作",{type:"cook",id:r.id},busy||!unlocked||!Object.entries(r.req).every(([id,q])=>(g.ingredients[id]||0)>=q))+
        action("裝入便當",{type:"pack",id:r.id},busy||n<=q,true)+action("取出",{type:"unpack",id:r.id},busy||!q,true)+action("在家享用",{type:"eatHome",id:r.id},busy||n<=q,true)+'</div></div>';
    }).join(""));
@@ -820,7 +828,7 @@ render();
 (function(){
  const L=window.ShanlanLifeEngine,KEY="shanlan_life_preview_v1";
  let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY))}catch(e){}
- let life=L.normalize(raw),tab="life";
+ let life=L.normalize(raw),tab="map";
  const G=window.ShanlanGearEngine,GEAR_KEY="shanlan_gear_preview_v1";
  let gearRaw=null;try{gearRaw=JSON.parse(localStorage.getItem(GEAR_KEY))}catch(e){}
  let gear=G.normalize(gearRaw);
@@ -831,9 +839,9 @@ render();
 
  function persist(){try{localStorage.setItem(KEY,JSON.stringify(life))}catch(e){}}
  function display(){
-   const exp=tab==="exp",workshop=tab==="gear";document.getElementById("app").hidden=!exp;document.getElementById("expInfo").hidden=!exp;document.getElementById("lifeApp").hidden=exp||workshop;document.getElementById("gearApp").hidden=!workshop;
-   document.getElementById("lifeNav").classList.toggle("outline",exp||workshop);document.getElementById("expNav").classList.toggle("outline",!exp);document.getElementById("gearNav").classList.toggle("outline",!workshop);
-   if(exp)render();else if(workshop)document.getElementById("gearApp").innerHTML=window.ShanlanGearUI.content();else document.getElementById("lifeApp").innerHTML=window.ShanlanLifeUI.content();updateTime();
+   const exp=tab==="exp",workshop=tab==="gear",map=tab==="map";document.getElementById("app").hidden=!exp;document.getElementById("expInfo").hidden=!exp;document.getElementById("lifeApp").hidden=exp||workshop||map;document.getElementById("gearApp").hidden=!workshop;document.getElementById("mapApp").hidden=!map;
+   document.getElementById("lifeNav").classList.toggle("outline",tab!=="life");document.getElementById("mapNav").classList.toggle("outline",!map);document.getElementById("expNav").classList.toggle("outline",!exp);document.getElementById("gearNav").classList.toggle("outline",!workshop);
+   if(exp)render();else if(workshop)document.getElementById("gearApp").innerHTML=window.ShanlanGearUI.content();else if(!map)document.getElementById("lifeApp").innerHTML=window.ShanlanLifeUI.content();updateTime();window.ShanlanVisual?.refresh();
  }
  window.ShanlanLifeUI=window.ShanlanLifeUIFactory({get:()=>life,set:(v)=>{life=v;persist();},render:display,block:()=>l.active?"請先完成或撤回遠征企劃。":""});
  window.ShanlanGearUI=window.ShanlanGearUIFactory({getGear,setGear,getLife:()=>life,setLife:v=>{life=v;persist()},active,render:display,meal:(fx,type,ctx)=>{
@@ -853,9 +861,10 @@ render();
  choose=function(i){const m=l.active,g=G.normalize(getGear()),expected=A.feasible(m,i)?A.apply(m,i):null,out=oldChoose.apply(this,arguments);if(expected&&!l.active)setGear(G.finish(g,"exp",expected.status==="complete"));return out;};
  cancel=function(){const m=l.active,g=G.normalize(getGear()),out=oldCancel.apply(this,arguments);if(m&&!l.active)setGear(G.finish(g,"exp",false));return out;};
  window.Phase2Preview={
-  tab(v){tab=v;display()},
+  tab(v){if(!["map","exp","life","gear"].includes(v))return;tab=v;display()},
+  view(){return {life,gear:getGear(),longplay:l,tab}},
   export(){
-    const blob=new Blob([JSON.stringify({format:"shanlan_preview_v3",longplay:l,life,gear},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="shanlan_V1.3.0_preview_save.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const blob=new Blob([JSON.stringify({format:"shanlan_preview_v3",longplay:l,life,gear},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="shanlan_V1.4.0_preview_save.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   },
   import(input){
     const f=input.files?.[0];if(!f)return;const reader=new FileReader();
@@ -866,7 +875,7 @@ render();
     reader.readAsText(f);
   }
  };
- setGear(getGear());display();
+ setGear(getGear());if(l.active)tab="exp";else if(life.route)tab="life";display();if(life.route)window.ShanlanLifeUI.tab("routes");
 })();
 </script>
-</body></html>
+<script src="./visual.js"></script></body></html>
