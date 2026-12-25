@@ -1,0 +1,193 @@
+(function(root){
+"use strict";
+const RATIO=16/9, CELL=2, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const dist=(a,b)=>Math.hypot((a.x-b.x)*RATIO,a.y-b.y);
+const xy=(x,y)=>({x,y});
+const rect=(x1,y1,x2,y2)=>[[x1,y1],[x2,y1],[x2,y2],[x1,y2]];
+const campSpots=(north=false)=>[
+ {id:"tent",label:"📦 帳篷",at:xy(north?24:29,73),radius:7},
+ {id:"fire",label:"🔥 營火",at:xy(north?49:50,81),radius:7},
+ {id:"food",label:"🍳 炊事",at:xy(76,74),radius:7},
+ {id:"trail",label:"➜ 前往步道",at:xy(86,85),radius:7,zone:"trail",spawn:xy(17,86)}
+];
+const sharedGround=[[10,70],[17,64],[38,58],[45,57],[64,57],[88,61],[94,76],[91,90],[78,95],[21,95],[10,86]];
+const normalCamp={ground:sharedGround,blocked:[rect(13,47,40,66),rect(42,65,60,77),rect(66,48,88,68)],spots:campSpots(),spawn:xy(57,89)};
+const northCamp={ground:[[10,68],[18,63],[43,52],[48,48],[58,49],[86,58],[94,72],[92,90],[80,95],[18,95],[8,83]],blocked:[rect(12,38,45,65),rect(40,60,61,76),rect(56,69,67,78),rect(29,65,39,78),rect(58,40,88,64)],spots:campSpots(true),spawn:xy(56,90)};
+const trailMap={ground:[[10,90],[11,66],[23,58],[79,57],[92,65],[93,90],[81,95],[18,95]],blocked:[rect(60,49,85,67)],spots:[
+ {id:"camp",label:"← 返回營地",at:xy(17,86),zone:"camp",spawn:xy(86,85),radius:7},
+ {id:"nature",label:"🌿 自然觀察",at:xy(49,67),radius:8},
+ {id:"view",label:"➜ 前往觀景區",at:xy(86,86),zone:"view",spawn:xy(17,86),radius:7}
+ ],spawn:xy(17,86)};
+const viewMap={ground:[[10,89],[11,65],[24,56],[76,56],[90,64],[93,89],[79,95],[18,95]],blocked:[rect(62,49,86,62)],spots:[
+ {id:"trail",label:"← 返回步道",at:xy(17,86),zone:"trail",spawn:xy(86,86),radius:7},
+ {id:"lookout",label:"🔭 景觀紀錄",at:xy(74,76),radius:8},
+ ],spawn:xy(17,86)};
+const getLayout=(zone,art)=>zone==="trail"?trailMap:zone==="view"?viewMap:art==="north"?northCamp:normalCamp;
+function inside(p,poly){
+ let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+  const a=poly[i],b=poly[j];if((a[1]>p.y)!==(b[1]>p.y)&&p.x<(b[0]-a[0])*(p.y-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+ }return hit;
+}
+function allowed(layout,p){
+ if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+ // Footprint margins make a traveler slide along solid objects instead of crossing their edges.
+ return [[0,0],[-.9,0],[.9,0],[0,-1.4],[0,1.4]].every(([x,y])=>{
+  const q=xy(p.x+x,p.y+y);return inside(q,layout.ground)&&!layout.blocked.some(poly=>inside(q,poly));
+ });
+}
+function clear(layout,a,b){
+ const n=Math.max(1,Math.ceil(dist(a,b)/1.1));
+ for(let i=0;i<=n;i++){if(!allowed(layout,xy(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n)))return false;}return true;
+}
+function advance(layout,p,dx,dy){
+ const n=Math.max(1,Math.ceil(Math.hypot(dx*RATIO,dy)/.85));let q={...p};
+ for(let i=0;i<n;i++){
+  const sx=dx/n,sy=dy/n,b=xy(q.x+sx,q.y+sy);
+  if(allowed(layout,b))q=b;
+  else {const x=xy(q.x+sx,q.y);if(allowed(layout,x))q=x;const y=xy(q.x,q.y+sy);if(allowed(layout,y))q=y;}
+ }return q;
+}
+function grid(layout){
+ const points=[];for(let x=0;x<=100;x+=CELL)for(let y=0;y<=100;y+=CELL)if(allowed(layout,xy(x,y)))points.push(xy(x,y));return points;
+}
+const key=p=>p.x+","+p.y;
+function nearest(points,p,test=()=>true){
+ let best=null,d=Infinity;for(const q of points){const t=dist(q,p);if(t<d&&test(q)){best=q;d=t;}}return best;
+}
+function path(layout,from,requested){
+ if(!allowed(layout,from))return [];
+ const pts=grid(layout);if(!pts.length)return [];
+ const dest=allowed(layout,requested)?requested:nearest(pts,requested);
+ if(!dest)return [];
+ if(clear(layout,from,dest))return [dest];
+ const start=nearest(pts,from,p=>clear(layout,from,p)),goal=nearest(pts,dest,p=>clear(layout,p,dest));
+ if(!start||!goal)return [];
+ const valid=new Map(pts.map(p=>[key(p),p])),g=new Map([[key(start),0]]),parents=new Map(),open=[start],closed=new Set(),goalKey=key(goal);
+ while(open.length){
+  let n=0;for(let i=1;i<open.length;i++)if(g.get(key(open[i]))+dist(open[i],goal)<g.get(key(open[n]))+dist(open[n],goal))n=i;
+  const cur=open.splice(n,1)[0],id=key(cur);if(closed.has(id))continue;
+  if(id===goalKey){
+   let route=[dest,goal],k=id;while(parents.has(k)){const p=parents.get(k);route.push(p);k=key(p);}
+   route=route.reverse();let result=[],origin=from;
+   while(route.length){let far=0;for(let i=1;i<route.length;i++)if(clear(layout,origin,route[i]))far=i;const next=route[far];if(dist(origin,next)>.01)result.push(next);origin=next;route.splice(0,far+1);}
+   return result;
+  }
+  closed.add(id);
+  for(let dx=-CELL;dx<=CELL;dx+=CELL)for(let dy=-CELL;dy<=CELL;dy+=CELL){
+   if(dx===0&&dy===0)continue;const q=valid.get(key(xy(cur.x+dx,cur.y+dy)));if(!q||closed.has(key(q))||!clear(layout,cur,q))continue;
+   const nid=key(q),cost=g.get(id)+dist(cur,q);
+   if(!g.has(nid)||cost<g.get(nid)){g.set(nid,cost);parents.set(nid,cur);open.push(q);}
+  }
+ }return [];
+}
+function nearby(layout,p){let best=null,d=Infinity;for(const s of layout.spots){const v=dist(s.at,p);if(v<=s.radius&&v<d){best=s;d=v;}}return best;}
+const Engine={RATIO,dist,getLayout,allowed,advance,clear,path,nearby};
+if(typeof module!=="undefined"&&module.exports)module.exports=Engine;
+root.ShanlanRoamEngine=Engine;
+function create(opts){
+ const $=id=>document.getElementById(id);
+ const stage=$("scenePicture"),layer=$("worldLayer"),sprite=$("traveler"),target=$("walkTarget"),markers=$("worldMarkers"),joystick=$("roamJoystick"),knob=$("roamKnob");
+ let campId="",art="north",campFile="camp.webp",zone="camp",layout=getLayout(zone,art),pos={...layout.spawn},route=[],last=0,frame=0,jx=0,jy=0,pointer=null,keys=new Set(),focusId="",moving=false,viewW=0,viewH=0,worldW=0,worldH=0,cameraX=0,cameraY=0;
+ const raf=typeof root.requestAnimationFrame==="function"?root.requestAnimationFrame.bind(root):null;
+ const zoneNames={camp:"營地",trail:"自然步道",view:"觀景區"};
+ const zoneName=()=>zoneNames[zone];
+ const file=()=>zone==="camp"?campFile:(art==="sea"?"coast-":"forest-")+(zone==="trail"?"trail.webp":"view.webp");
+ function draw(){
+  if(!sprite)return;
+  const w=stage.clientWidth||700,h=stage.clientHeight||w/RATIO;
+  if(w!==viewW||h!==viewH){viewW=w;viewH=h;worldW=Math.max(w*1.12,h*RATIO*1.04);worldH=worldW/RATIO;layer.style.width=worldW+"px";layer.style.height=worldH+"px";}
+  // Camera follows the world position, clamped to the image edges.
+  cameraX=clamp(worldW*pos.x/100-viewW*.5,0,Math.max(0,worldW-viewW));
+  cameraY=clamp(worldH*pos.y/100-viewH*.72,0,Math.max(0,worldH-viewH));
+  layer.style.transform="translate("+(-cameraX)+"px,"+(-cameraY)+"px)";
+  sprite.style.left=pos.x+"%";sprite.style.top=pos.y+"%";
+  sprite.style.setProperty("--depth",String(.72+(pos.y-54)*.009));
+  sprite.classList.toggle("moving",moving);
+  if(route.length){const p=route[route.length-1];target.style.left=p.x+"%";target.style.top=p.y+"%";target.hidden=false;}else target.hidden=true;
+  const near=nearby(layout,pos),id=near?.id||"";
+  if(id!==focusId){focusId=id;const btn=$("roamAction");btn.disabled=!near;btn.textContent=near?near.label.replace(/^\S+\s/,""):"靠近物件";$("roamHint").textContent=near?"可以互動":"移動至物件附近";if(typeof markers.querySelectorAll==="function")markers.querySelectorAll("button").forEach(b=>b.classList.toggle("near",b.dataset.site===id));}
+ }
+ function stop(clearKeys=true){
+  route=[];jx=jy=0;if(clearKeys)keys.clear();pointer=null;moving=false;knob.style.transform="translate(-50%,-50%)";draw();
+ }
+ function setZone(next,spawn){
+  zone=next;layout=getLayout(zone,art);route=[];pos=allowed(layout,spawn)?{...spawn}:{...layout.spawn};
+  moving=false;focusId="none";
+  stage.dataset.zone=zone;stage.dataset.art=art;
+  $("campArt").src="./assets/"+file();$("campArt").alt=opts.campName()+" · "+zoneName()+"遊戲插畫";
+  $("campFire").hidden=zone!=="camp";
+  markers.innerHTML=layout.spots.map(s=>'<button class="roam-marker" data-site="'+s.id+'" '+(s.id==="fire"?'id="fireHotspot" aria-pressed="false" ':'')+'style="left:'+s.at.x+'%;top:'+s.at.y+'%" onclick="ShanlanVisual.site(\''+s.id+'\')">'+s.label+'</button>').join("");
+  $("roamZone").textContent=zoneName();$("roamCounter").textContent=opts.progress();
+  draw();opts.onZone?.(zone);
+ }
+ function setCamp(id,key,img){
+  if(id===campId&&art===key)return;
+  campId=id;art=key;campFile=img;stop();setZone("camp");
+ }
+ function input(){
+  let x=jx,y=jy;
+  if(keys.has("arrowleft")||keys.has("a"))x-=1;if(keys.has("arrowright")||keys.has("d"))x+=1;
+  if(keys.has("arrowup")||keys.has("w"))y-=1;if(keys.has("arrowdown")||keys.has("s"))y+=1;
+  const n=Math.hypot(x,y);if(n>1){x/=n;y/=n;}return {x,y};
+ }
+ function tick(dt){
+  const inp=input(),speed=28,old={...pos};let wants=Math.hypot(inp.x,inp.y)>.04;
+  if(wants){
+   route=[];pos=advance(layout,pos,inp.x*speed*dt/RATIO,inp.y*speed*dt);
+  }else if(route.length){
+   let budget=speed*dt;
+   while(route.length&&budget>.0001){const next=route[0],d=dist(pos,next);if(d<=budget){pos={...next};route.shift();budget-=d;}else{const t=budget/d;pos=xy(pos.x+(next.x-pos.x)*t,pos.y+(next.y-pos.y)*t);budget=0;}}
+  }
+  const dx=pos.x-old.x;if(Math.abs(dx)>.001)sprite.dataset.face=dx>0?"right":"left";
+  const now=dist(pos,old)>.001;if(now&&!moving)opts.onMove?.();moving=now;draw();
+  return wants||route.length>0;
+ }
+ function animate(ts){
+  frame=0;const dt=last?Math.min((ts-last)/1000,.05):.016;last=ts;
+  if(tick(dt)&&raf)frame=raf(animate);else{last=0;moving=false;draw();}
+ }
+ function wake(){if(raf&&!frame){last=0;frame=raf(animate);}}
+ function go(p){
+  route=path(layout,pos,p);if(route.length){opts.onMove?.();draw();wake();}
+  else{target.hidden=true;draw();}return route.length>0;
+ }
+ function goSite(id){const s=layout.spots.find(p=>p.id===id);if(!s)return false;if(nearby(layout,pos)?.id===id)return interact();return go(s.at);}
+ function interact(){
+  const near=nearby(layout,pos);if(!near)return false;
+  route=[];moving=false;
+  if(near.zone){stop();setZone(near.zone,near.spawn);}
+  else opts.onSite(near.id);
+  draw();return true;
+ }
+ function tap(e){
+  if(e.target.closest?.("button"))return;
+  const r=stage.getBoundingClientRect();if(!worldW||!worldH)return;
+  go(xy(clamp((e.clientX-r.left+cameraX)/worldW*100,0,100),clamp((e.clientY-r.top+cameraY)/worldH*100,0,100)));
+ }
+ function joy(e){
+  const r=joystick.getBoundingClientRect(),max=Math.min(r.width,r.height)*.34,dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),scale=Math.min(1,max/Math.max(1,len));
+  jx=dx*scale/max;jy=dy*scale/max;
+  if(Math.hypot(jx,jy)<.12){jx=jy=0;}knob.style.transform="translate(calc(-50% + "+dx*scale+"px),calc(-50% + "+dy*scale+"px))";route=[];wake();
+ }
+ joystick.addEventListener?.("pointerdown",e=>{if(pointer!==null)return;e.preventDefault();pointer=e.pointerId;joystick.setPointerCapture?.(pointer);joy(e);});
+ joystick.addEventListener?.("pointermove",e=>{if(e.pointerId===pointer){e.preventDefault();joy(e);}});
+ const release=e=>{if(e.pointerId!==pointer)return;pointer=null;jx=jy=0;knob.style.transform="translate(-50%,-50%)";wake();};
+ for(const t of ["pointerup","pointercancel","lostpointercapture"])joystick.addEventListener?.(t,release);
+ stage.addEventListener?.("click",tap);
+ const arrows=new Set(["arrowleft","arrowright","arrowup","arrowdown","w","a","s","d"]);
+ if(typeof document.addEventListener==="function"){
+  document.addEventListener("keydown",e=>{const k=e.key.toLowerCase(),name=e.target?.tagName||"";if(e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(name)||e.target?.isContentEditable)return;
+   const r=stage.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;
+   if(k==="e"&&!e.repeat){e.preventDefault();interact();return;}
+   if(arrows.has(k)){e.preventDefault();keys.add(k);route=[];wake();}
+  });
+  document.addEventListener("keyup",e=>{keys.delete(e.key.toLowerCase());});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
+ }
+ root.addEventListener?.("blur",()=>stop());
+ root.addEventListener?.("resize",draw);
+ if(typeof ResizeObserver!=="undefined")new ResizeObserver(draw).observe(stage);
+ return {setCamp,goSite,interact,zoneName,zone:()=>zone,file,updateProgress:()=>{$("roamCounter").textContent=opts.progress();},step:(dx,dy)=>{route=[];const q=advance(layout,pos,dx*4,dy*6);if(dist(q,pos)>.001)opts.onMove?.();if(q.x!==pos.x)sprite.dataset.face=q.x>pos.x?"right":"left";pos=q;draw();},state:()=>({zone,pos:{...pos},route:route.map(p=>({...p})),near:nearby(layout,pos)?.id||null}),tick};
+}
+root.ShanlanRoamUI={create};
+})(typeof window!=="undefined"?window:globalThis);

@@ -19,7 +19,6 @@ const ROUTE_CAMPS={
 };
 const TIMES={day:"白天",dusk:"黃昏",night:"夜晚",dawn:"清晨"},WEATHERS={clear:"晴朗",rain:"雨勢",fog:"山霧"};
 const ALBUM_KEY="shanlan_visual_album_v1";
-const position={x:57,y:91};
 let currentArt="north",currentCamp=null,siteMode="",actionToken="",albumPage=0;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 function sceneCamp(v){
@@ -34,33 +33,44 @@ function artKey(c){
  if(c.region==="南部")return "south";
  return "north";
 }
-function placeTraveler(x,y,signal=true){
- const tx=clamp(Number(x)||57,10,91),ty=clamp(Number(y)||91,76,95);
- const el=$("traveler"),target=$("walkTarget");
- if(!el)return;
- if(tx!==position.x)el.dataset.face=tx>position.x?"right":"left";
- position.x=tx;position.y=ty;
- el.style.left=tx+"%";el.style.top=ty+"%";
- el.style.setProperty("--depth",String(.82+(ty-76)*.014));
- if(signal&&target){
-  target.style.left=tx+"%";target.style.top=ty+"%";target.hidden=false;
-  el.classList.toggle("moving",true);
-  if(typeof clearTimeout==="function"){clearTimeout(placeTraveler.timer);placeTraveler.timer=setTimeout(()=>{el.classList.toggle("moving",false);target.hidden=true;},530);}
- }
+const NOTE_KEY="shanlan_visual_exploration_v1";
+const ZONES={camp:"營地",trail:"自然步道",view:"觀景區"};
+function zoneFile(c,zone){
+ return zone==="camp"?ART[artKey(c)]:(artKey(c)==="sea"?"coast-":"forest-")+(zone==="trail"?"trail.webp":"view.webp");
 }
-function walk(dx,dy){placeTraveler(position.x+dx*9,position.y+dy*6);}
-function sceneTap(e){
- if(e.target.closest?.("button")||!e.currentTarget)return;
- const rect=e.currentTarget.getBoundingClientRect();
- if(rect.width&&rect.height)placeTraveler((e.clientX-rect.left)/rect.width*100,(e.clientY-rect.top)/rect.height*100);
+function cleanNotes(raw){
+ const seen=new Set(),out=[];
+ for(const p of Array.isArray(raw)?raw:[]){if(!p||!CAMPS.some(c=>c.id===p.camp)||!["nature","lookout"].includes(p.kind))continue;
+  const key=p.camp+"|"+p.kind;if(!seen.has(key)){seen.add(key);out.push({camp:p.camp,kind:p.kind});}}
+ return out;
 }
-function site(which){
- siteMode=which;
- const positions={tent:[27,79],fire:[60,88],food:[77,79]};if(!positions[which])return;
- placeTraveler(...positions[which]);
- if(which==="fire"){toggleFire();return;}
- renderSite();
+let notes=[];try{notes=cleanNotes(JSON.parse(localStorage.getItem(NOTE_KEY)))}catch(e){}
+function saveNotes(){try{localStorage.setItem(NOTE_KEY,JSON.stringify(notes));return true;}catch(e){return false;}}
+function renderNotes(){
+ $("roamNotesCount").textContent=notes.length+" / 40";$("roamNotesGrid").innerHTML=notes.length?notes.map(n=>{
+  const c=CAMPS.find(x=>x.id===n.camp),zone=n.kind==="nature"?"trail":"view";return '<article class="roam-note"><img loading="lazy" src="./assets/'+zoneFile(c,zone)+'" alt=""><div><strong>'+esc(c.name)+'</strong><small>'+(n.kind==="nature"?"🌿 自然觀察":"🔭 景觀紀錄")+'</small></div></article>';
+ }).join(""):'<p class="muted">沿步道尋找觀察點，收錄你的第一筆紀錄。</p>';
 }
+function recordNote(kind){
+ const c=sceneCamp(view());if(notes.some(n=>n.camp===c.id&&n.kind===kind)){$("sceneNotice").textContent="已收錄這個地標，還可以前往下一個營地探索。";return;}
+ notes.unshift({camp:c.id,kind});const ok=saveNotes();renderNotes();roam.updateProgress();
+ $("sceneNotice").textContent=(ok?"🌿 新地標已收錄：":"暫存紀錄，離開前請匯出存檔：")+c.name+" · "+(kind==="nature"?"自然觀察":"景觀紀錄");
+}
+function importNotes(raw){notes=cleanNotes(raw);saveNotes();renderNotes();roam.updateProgress();}
+function onWorldSite(which){
+ if(which==="nature"||which==="lookout"){siteMode="";renderSite();recordNote(which);return;}
+ siteMode=which;if(which==="fire"){toggleFire();return;}renderSite();
+}
+const roam=window.ShanlanRoamUI.create({
+ campName:()=>sceneCamp(view()).name,progress:()=>notes.length+"/40 地標",
+ onSite:onWorldSite,onMove:()=>{if(siteMode){siteMode="";renderSite();}},
+ onZone:()=>{siteMode="";renderSite();$("sceneNotice").textContent="";const fire=manualFire===null?$("scenePicture").dataset.time==="night"&&$("scenePicture").dataset.weather!=="rain":manualFire;
+ $("campFire").classList.toggle("on",fire);$("fireHotspot")?.setAttribute("aria-pressed",String(fire));}
+});
+function site(which){roam.goSite(which);}
+function walk(dx,dy){roam.step(dx,dy);}
+function interact(){roam.interact();}
+
 function renderSite(){
  const panel=$("sitePanel");if(!panel)return;
  if(siteMode!=="tent"&&siteMode!=="food"){panel.hidden=true;return;}
@@ -102,28 +112,28 @@ function act(i,token){
 }
 function albumNormalize(raw){
  const out=[],seen=new Set(),routes=window.ShanlanLifeEngine.ROUTES;
- for(const p of Array.isArray(raw)?raw.slice(0,1600):[]){
+ for(const p of Array.isArray(raw)?raw.slice(0,4000):[]){
   if(!p||!CAMPS.some(c=>c.id===p.camp)||!Object.hasOwn(TIMES,p.time)||!Object.hasOwn(WEATHERS,p.weather))continue;
   const s=p.season===null?null:Number(p.season),r=p.route||null;
   if(s!==null&&(!Number.isInteger(s)||s<0||s>3))continue;
   if(r!==null&&!routes.some(x=>x.id===r))continue;
   if((s===null)!==(r!==null))continue;
-  const row={camp:p.camp,time:p.time,weather:p.weather,season:s,route:r};
+  const zone=Object.hasOwn(ZONES,p.zone)?p.zone:"camp";const row={camp:p.camp,time:p.time,weather:p.weather,season:s,route:r,zone};
   const key=albumKey(row);if(seen.has(key))continue;seen.add(key);out.push(row);
  }
  return out;
 }
-function albumKey(p){return [p.camp,p.season,p.route,p.time,p.weather].join("|");}
+function albumKey(p){return [p.camp,p.season,p.route,p.time,p.weather,p.zone||"camp"].join("|");}
 let photos=[];try{photos=albumNormalize(JSON.parse(localStorage.getItem(ALBUM_KEY)))}catch(e){}
 function saveAlbum(){try{localStorage.setItem(ALBUM_KEY,JSON.stringify(photos));return true;}catch(e){return false;}}
 function importAlbum(raw){photos=albumNormalize(raw);saveAlbum();albumPage=0;renderAlbum();}
 function photo(){
  const v=view(),m=v.longplay.active,r=v.life.route;
  if(!m&&!r){$("sceneNotice").textContent="出發後才能收集旅途照片。";return;}
- const c=sceneCamp(v),w=dayWeather(v,c),p={camp:c.id,season:m?m.season:null,route:r?r.id:null,time:w.time,weather:w.weather};
+ const c=sceneCamp(v),w=dayWeather(v,c),p={camp:c.id,season:m?m.season:null,route:r?r.id:null,time:w.time,weather:w.weather,zone:roam.zone()};
  if(photos.some(x=>albumKey(x)===albumKey(p))){$("sceneNotice").textContent="這張風景已在相簿中，可以探索其他營地或時段。";return;}
  photos.unshift(p);albumPage=0;const saved=saveAlbum();
- $("sceneNotice").textContent=saved?"📷 已收錄："+c.name+" · "+w.label:"相片已暫存，瀏覽器無法儲存，離開前請匯出存檔。";
+ $("sceneNotice").textContent=saved?"📷 已收錄："+c.name+" · "+roam.zoneName()+" · "+w.label:"相片已暫存，瀏覽器無法儲存，離開前請匯出存檔。";
  const el=$("scenePicture");el.classList.toggle("photo-flash",true);
  if(typeof setTimeout==="function")setTimeout(()=>el.classList.toggle("photo-flash",false),300);
  renderAlbum();
@@ -134,7 +144,7 @@ function renderAlbum(){
  const pages=Math.max(1,Math.ceil(photos.length/12));albumPage=clamp(albumPage,0,pages-1);
  $("albumGrid").innerHTML=photos.length?photos.slice(albumPage*12,albumPage*12+12).map(p=>{
   const c=CAMPS.find(x=>x.id===p.camp),tag=p.route?window.ShanlanLifeEngine.ROUTES.find(r=>r.id===p.route).name:A.SEASONS[p.season]+"季";
-  return '<article class="album-photo"><div class="photo-landscape" data-time="'+p.time+'" data-weather="'+p.weather+'"><img loading="lazy" src="./assets/'+ART[artKey(c)]+'" alt="'+esc(c.name)+'的插畫"></div><strong>'+esc(c.name)+'</strong><small>'+esc(tag)+' · '+TIMES[p.time]+' · '+WEATHERS[p.weather]+'</small></article>';
+  return '<article class="album-photo"><div class="photo-landscape" data-time="'+p.time+'" data-weather="'+p.weather+'"><img loading="lazy" src="./assets/'+zoneFile(c,p.zone||"camp")+'" alt="'+esc(c.name)+'的插畫"></div><strong>'+esc(c.name)+'</strong><small>'+esc(tag)+' · '+ZONES[p.zone||'camp']+' · '+TIMES[p.time]+' · '+WEATHERS[p.weather]+'</small></article>';
  }).join(""):'<p class="muted album-empty">你的第一張露營照片還在旅途中。</p>';
  $("albumPager").innerHTML=pages>1?'<button '+(albumPage===0?'disabled ':'')+'onclick="ShanlanVisual.albumPage(-1)">上一頁</button><span>'+(albumPage+1)+' / '+pages+'</span><button '+(albumPage===pages-1?'disabled ':'')+'onclick="ShanlanVisual.albumPage(1)">下一頁</button>':"";
 }
@@ -171,15 +181,15 @@ function dayWeather(v,c){
 function refresh(){
  const v=view(),s=v.longplay,m=s.active,route=v.life.route,c=sceneCamp(v);
  const r=route&&window.ShanlanLifeEngine.ROUTES.find(x=>x.id===route.id),event=m?A.E[m.deck[m.step]]:null,story=r?r.scenes[route.step]:null,weather=dayWeather(v,c);
- const nextArt=artKey(c), key=c.id+"|"+weather.key; if(lastKey!==key){lastKey=key;manualFire=null;siteMode="";$("sceneNotice").textContent="";} if(currentCamp!==c.id||currentArt!==nextArt){if(currentCamp!==c.id)placeTraveler(57,91,false);currentCamp=c.id;currentArt=nextArt;$("campArt").src="./assets/"+ART[currentArt];$("campArt").alt=c.name+"的遊戲營地插畫";$("scenePicture").dataset.art=nextArt;}
+ const nextArt=artKey(c), key=c.id+"|"+weather.key; if(lastKey!==key){lastKey=key;manualFire=null;siteMode="";$("sceneNotice").textContent="";} if(currentCamp!==c.id||currentArt!==nextArt){currentCamp=c.id;currentArt=nextArt;roam.setCamp(c.id,nextArt,ART[nextArt]);}
  $("scenePicture").dataset.time=weather.time;$("scenePicture").dataset.weather=weather.weather;
  const fire=manualFire===null?weather.time==="night"&&weather.weather!=="rain":manualFire;
- $("campFire").classList.toggle("on",fire);$("fireHotspot").setAttribute("aria-pressed",String(fire));
+ $("campFire").classList.toggle("on",fire);$("fireHotspot")?.setAttribute("aria-pressed",String(fire));
  $("sceneLocation").textContent=c.name;
  $("sceneMeta").textContent=(m?A.SEASONS[m.season]+"季":r?r.name:"山林旅程")+" · "+weather.label+" · "+weather.weatherLabel;
  $("scenePhase").textContent=weather.step;
  $("sceneTitle").textContent=event?event[2]:story?story.title:"整理行囊，準備出發";
- $("sceneText").textContent=event?event[3]:story?story.text:"點選場景中的帳篷、營火或炊事區。";
+ $("sceneText").textContent=event?event[3]:story?story.text:"走近物件互動，沿步道探索新地區。";
  $("sceneCTA").textContent=m||route?"行程詳情":"規劃遠征";
  $("headFund").textContent="💰 "+v.life.stats.fund;
  $("headEnergy").textContent="⚡ "+(m?m.stats.stamina:route?route.stats.energy:v.life.stats.energy);
@@ -191,12 +201,10 @@ function toggleFire(){
  const p=$("scenePicture");if(p.dataset.weather==="rain"){manualFire=false;$("sceneNotice").textContent="雨勢情境，營火視覺效果關閉。";refresh();return}
  manualFire=!$("campFire").classList.contains("on");$("sceneNotice").textContent=manualFire?"營火已點亮（場景裝飾，不消耗資源）。":"營火已熄滅。";refresh();
 }
-window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum};
-$("scenePicture").addEventListener?.("click",sceneTap);
-$("scenePicture").addEventListener?.("keydown",e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d&&e.target===$("scenePicture")){e.preventDefault();walk(...d);}});
+window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,interact,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum,exportNotes:()=>notes.map(p=>({...p})),importNotes};
 $("scenePicture").setAttribute("tabindex","0");
-$("scenePicture").setAttribute("aria-label","可移動的營地，使用方向鍵或點選地面移動旅人");
-renderAlbum();
+$("scenePicture").setAttribute("aria-label","自由探索營地，使用虛擬搖桿、方向鍵或點選地面移動");
+renderAlbum();renderNotes();
 region=CAMPS.find(c=>c.id===view().longplay.selected.camp)?.region||regions[0];refresh();
 if("serviceWorker" in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
 })();

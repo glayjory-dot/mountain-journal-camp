@@ -62,3 +62,42 @@ section,.life-card,.gear-card{border-radius:14px!important;box-shadow:0 3px 9px 
 #albumPager:not(:empty){display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:.8rem}#albumPager button{width:auto;padding:6px 10px;font-size:.78rem}
 @media(max-width:380px){.camp-controls{gap:4px;padding:6px}.walk-controls button{width:28px}.camp-controls .walk-hint{font-size:.63rem}.camp-controls .photo-btn{padding:4px 6px}}
 @media(prefers-reduced-motion:reduce){.traveler,.traveler img{transition:none!important;animation:none!important}}
+
+/* V1.6.0: a camera-following 2.5D terrain and responsive analog control */
+.scene-picture{aspect-ratio:16/9;overscroll-behavior:contain;min-height:230px}
+.world-layer{position:absolute;inset:0 auto auto 0;aspect-ratio:16/9;width:112%;transform-origin:0 0;will-change:transform;isolation:isolate}
+.world-layer .camp-art{width:100%;height:100%;object-fit:fill}
+.world-layer .traveler{height:32%;transition:none;will-change:left,top,transform;z-index:5}
+.world-layer .traveler img{transition:none}
+.world-layer .traveler.moving img{animation:walk-bob .19s alternate infinite ease-in-out}
+.world-layer .walk-target{z-index:4;width:4.5%;height:2.7%;border:2px solid #ffdfa6;box-shadow:0 0 10px #0005}
+.world-markers{position:absolute;inset:0;z-index:7;pointer-events:none}
+.world-markers button{pointer-events:auto}
+.roam-marker{position:absolute;transform:translate(-50%,-125%);max-width:none;width:auto;min-height:30px;border-radius:18px;border:1px solid #e7e1b3;background:#233e32ed;color:#fff7e4;padding:5px 9px;line-height:1.1;font-size:clamp(.68rem,2.4vw,.88rem);white-space:nowrap;box-shadow:0 2px 7px #101d126b;text-shadow:0 1px 2px #191f15;cursor:pointer}
+.roam-marker::after{position:absolute;content:"";width:6px;height:6px;bottom:-7px;left:50%;border-radius:50%;background:#fff4c7;transform:translateX(-50%);box-shadow:0 0 0 3px #fff5da48}
+.roam-marker.near{background:#e3ae62;color:#22382b;border-color:#fff0a9;text-shadow:none;box-shadow:0 0 0 3px #ffe4a34c,0 2px 7px #1119}
+.scene-picture .scene-top{z-index:12;padding-bottom:32px}
+.zone-name{font-size:.68rem;font-weight:650;color:#e6edc9;margin-top:4px}
+.roam-controls{display:flex;align-items:center;gap:13px;padding:9px 12px;background:#314a37;color:#f7f2df;border-top:1px solid #c4d2a85c}
+.roam-stick{flex:none;width:88px;height:88px;position:relative;isolation:isolate;border:2px solid #9bad86;border-radius:50%;background:radial-gradient(circle,#3d5d43 0 25%,#263e2e 50% 100%);box-shadow:inset 0 1px 5px #0008;touch-action:none;user-select:none;cursor:grab}
+.stick-arrow{position:absolute;font-style:normal;color:#c2d1b4;font-size:10px;line-height:1;pointer-events:none}.stick-arrow.up{top:7px;left:50%;transform:translateX(-50%)}.stick-arrow.down{bottom:7px;left:50%;transform:translateX(-50%)}.stick-arrow.left{top:50%;left:7px;transform:translateY(-50%)}.stick-arrow.right{top:50%;right:7px;transform:translateY(-50%)}
+.stick-knob{width:34px;height:34px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#e4dbb6,#b2bb89 55%,#788b62);box-shadow:0 3px 6px #0007;border:1px solid #e2e7c3;pointer-events:none}
+.roam-instructions{flex:1;min-width:0;line-height:1.3}
+.roam-instructions strong{font-size:.86rem;display:block;color:#f8edc9}
+.roam-instructions span{font-size:.7rem;display:block;color:#d9e3ce;margin-top:3px}
+.roam-steps{display:flex;gap:4px;margin-top:6px}
+.roam-steps button{background:#365e49;border:1px solid #9fb38b;color:#fff;min-width:25px;width:32px;min-height:26px;padding:2px 4px;margin:0;border-radius:6px;font-size:1rem;line-height:1.2}
+.roam-buttons{display:flex;flex-direction:column;gap:6px;flex:none;width:100px}
+.roam-buttons button{min-height:36px;width:100%;padding:6px 8px;margin:0;font-size:.8rem;line-height:1.2;border-radius:10px}
+#roamAction{background:#e5b366;color:#233c2b;border:1px solid #f4d19a;font-weight:800}
+#roamAction:disabled{background:#597357;color:#ced8be;border:1px solid #77936c;opacity:.75}
+.roam-buttons .photo-btn{background:#3d6248;color:white;border:1px solid #9ba77c}
+.roam-buttons .photo-btn:disabled{opacity:.45}
+#roamNotesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px}
+.roam-note{display:flex;gap:7px;align-items:center;border:1px solid #dbdfd1;background:#f8f9ec;border-radius:9px;padding:6px}
+.roam-note img{width:62px;aspect-ratio:4/3;object-fit:cover;border-radius:5px}
+.roam-note strong,.roam-note small{display:block;font-size:.72rem;line-height:1.4}
+.roam-note small{color:#526b49}
+@media (max-width:700px){.scene-picture{aspect-ratio:4/3;min-height:0}.roam-controls{gap:8px;padding:8px}.roam-stick{width:82px;height:82px}.roam-instructions strong{font-size:.76rem}.roam-instructions span{font-size:.66rem}.roam-buttons{width:90px}.roam-marker{padding:4px 6px;min-height:27px;font-size:.68rem}.zone-name{font-size:.6rem}.scene-top .scene-location{font-size:1rem}}
+@media (min-width:701px){.roam-controls{justify-content:flex-start}.roam-buttons{width:160px}.roam-buttons button{min-height:37px}.roam-instructions{padding-left:7px}.roam-steps button{width:36px}}
+@media (max-width:360px){.roam-controls{gap:5px;padding:6px}.roam-stick{width:74px;height:74px}.stick-knob{width:30px;height:30px}.roam-steps{gap:2px}.roam-steps button{width:24px;min-width:24px}.roam-buttons{width:82px}}
