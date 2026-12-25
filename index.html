@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山嵐手帳｜露營人生 V1.3.0</title><style>
+:root{color-scheme:light;--paper:#f4f1e9;--forest:#315b48;--ink:#252d29;--line:#d9d4c8;--muted:#66746d}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,"Microsoft JhengHei",sans-serif}header{background:var(--forest);color:#fff;padding:20px 16px}header>div{max-width:720px;margin:auto}h1{font-size:1.5rem;margin:0}h2{font-size:1.22rem;color:var(--forest);margin:0 0 12px}h3{margin:12px 0 5px}p{margin:8px 0}main{max-width:720px;margin:auto;padding:16px}section{background:#fffdf9;border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.86rem}select,button{width:100%;font:inherit;border-radius:9px;padding:10px 12px;min-height:45px}select{border:1px solid var(--line);background:#fff;color:var(--ink)}button{border:1px solid var(--forest);color:#fff;background:var(--forest);cursor:pointer;font-weight:bold}button:disabled{opacity:.4;cursor:not-allowed}.outline{background:transparent;color:var(--forest)}.choice{background:#eef4ed;color:var(--ink);border-color:#c6d8cb;text-align:left;margin:8px 0}.choice span{display:block;font-size:.82rem;font-weight:normal;color:var(--muted);margin-top:4px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.metric{border:1px solid var(--line);padding:6px;text-align:center;border-radius:8px;font-size:.83rem}.metric strong{display:block;font-size:1.3rem}.muted{color:var(--muted);font-size:.86rem}.note{background:#e5efe6;border-radius:10px;padding:10px;margin:12px 0}.bar{height:8px;background:#dfe6df;border-radius:10px;overflow:hidden;margin:10px 0}.bar div{height:100%;background:var(--forest)}@media(max-width:420px){.grid{grid-template-columns:1fr}}</style></head>
+<body><header><div><h1>⛺ 山嵐手帳</h1><div>V1.3.0・露營人生與裝備工坊</div></div></header><main><div class="grid" style="margin-bottom:12px"><button id="lifeNav" onclick="Phase2Preview.tab(&quot;life&quot;)">人生旅程</button><button id="expNav" class="outline" onclick="Phase2Preview.tab(&quot;exp&quot;)">遠征企劃</button><button id="gearNav" class="outline" onclick="Phase2Preview.tab(&quot;gear&quot;)">裝備工坊</button></div><section><p class="muted">此獨立試玩整合第一至第三階段，不包含原遊戲地圖、商店及露營現場。所有價格、年齡、地點及資格為遊戲設定。</p><p class="muted" id="activeTime">本機活躍遊玩時間：0.00 小時</p><div class="grid"><button class="outline" onclick="Phase2Preview.export()">匯出試玩存檔</button><button class="outline" onclick="document.getElementById(&quot;phase2Import&quot;).click()">匯入試玩存檔</button></div><input id="phase2Import" type="file" accept=".json,application/json" hidden onchange="Phase2Preview.import(this)"></section><section id="expInfo" hidden><p class="muted">這是前述擴充引擎的獨立試玩，不含原版地圖、商店及露營現場。所有數值為虛構遊戲設定；試玩允許挑選所有營地，難度仍須依序認證。</p><div id="count"></div></section><div id="app" hidden></div><div id="lifeApp"></div><div id="gearApp" hidden></div></main>
+<script>/* 山嵐手帳 長線玩法擴充 V1.1.0 Phase 1
+ * 不依賴網路、不改原遊戲資料；須置於原始遊戲 script 之後。
+ */
+(function(root){
+  "use strict";
+  const VERSION="1.1.0", LIMITS={practice:3,photo:1,event:1,cook:2};
+  const PROFILES=[
+    {id:"light",name:"輕裝旅人",desc:"節約預算、維持體力",goal:{stamina:35,cash:20,mood:35,insight:3}},
+    {id:"craft",name:"裝備與炊事職人",desc:"取得材料與知識、可靠完成行程",goal:{safety:40,supplies:1,insight:5}},
+    {id:"eco",name:"自然觀察家",desc:"留下完整觀察紀錄、照顧環境與心情",goal:{safety:45,mood:45,insight:5}}
+  ];
+  const TIERS=[
+    {name:"見習",steps:6,capacity:100,req:1,gate:0,score:45},
+    {name:"進階",steps:8,capacity:92,req:2,gate:1,score:55},
+    {name:"專業",steps:10,capacity:85,req:3,gate:2,score:65},
+    {name:"極限",steps:12,capacity:80,req:4,gate:3,score:75}
+  ];
+  const SEASONS=["春","夏","秋","冬"];
+  // 所有數字均屬於虛構遊戲平衡；非現實戶外活動建議。
+  // [體力, 安全, 心情, 補給, 預算, 知識]
+  const E=[
+    ["arrival","通勤與接駁","抵達前的轉乘選擇","時程出現變動，剩餘路段需要取捨。",
+      ["等下一班接駁",[5,3,-5,0,-8,1]],["改選較舒適的接駁方式",[9,4,5,0,-18,0]],["使用離線行程筆記",[-6,2,1,0,-2,2]]],
+    ["setup","紮營與裝備","有限營位","想要的景觀營位不再空著，管理員提供替代位置。",
+      ["挑選平坦的替代營位",[-5,8,0,0,-3,1]],["加購舒適營位",[-2,6,6,0,-15,0]],["重新組織裝備與空間",[-8,3,2,0,0,3]]],
+    ["weather","天候判斷","行程調整","天氣條件改變，今日可探索的範圍縮小。",
+      ["改為營區內活動",[-2,10,-3,0,0,2]],["在安全區域整理裝備",[-6,7,3,0,-4,2]],["採用室內備案",[6,5,2,-1,-8,1]]],
+    ["food","炊事與補給","晚餐選擇","距離下一個補給點還有一段行程。",
+      ["使用現有食材",[14,2,3,-2,0,1]],["購買簡單餐點",[12,3,5,0,-15,0]],["整理菜單與食材",[4,2,3,-1,-3,3]]],
+    ["nature","觀察與紀錄","林間的訪客","營區的自然景觀引起你的注意。",
+      ["保持距離記錄",[-5,5,5,0,0,3]],["在營位安靜欣賞",[3,4,8,0,0,1]],["整理觀察圖鑑",[-3,3,3,0,-3,4]]],
+    ["social","社團與同好","同行夥伴的小難題","同好希望重新分配今天的共同工作。",
+      ["分擔整理工作",[-9,5,6,0,0,3]],["提供完備的備用用品",[-2,7,4,-2,0,2]],["協調簡化行程",[3,4,2,0,-5,1]]],
+    ["budget","採買與規劃","剩餘預算","補給站有好幾種用品，預算只夠挑選一部分。",
+      ["購入輕便補給",[0,3,2,3,-15,1]],["買實用的備援用品",[-2,9,0,2,-20,2]],["只做庫存整理",[-3,1,0,0,0,3]]],
+    ["rest","休息與調整","下一段行程前","你有一小段自由活動的時間。",
+      ["放慢步調休息",[15,3,6,-1,0,0]],["整理手帳與照片",[3,1,7,0,0,3]],["打點明天的行程",[-4,7,2,0,0,4]]],
+    ["setup","紮營與裝備","裝備收納重新配置","背包裡的器材排列影響了接下來的操作。",
+      ["重新分配重量",[-8,6,3,0,0,4]],["使用備用收納袋",[-3,5,4,-1,-5,1]],["精簡不必要的物品",[-5,1,5,0,3,2]]],
+    ["weather","天候判斷","風雨後的計畫變更","原定活動不適合目前的遊戲天候。",
+      ["選擇另一個核准活動",[-4,9,-2,0,-3,3]],["在營區修整",[8,5,1,-1,0,1]],["縮減行程並記錄原因",[3,7,-4,0,0,4]]],
+    ["food","炊事與補給","食材分配","今日想嘗試新口味，又需要保留之後的食材。",
+      ["烹調簡易餐點",[14,2,3,-2,0,2]],["選用營區已備妥餐點",[15,3,6,0,-19,0]],["研究現有食材組合",[3,1,5,-1,0,4]]],
+    ["nature","觀察與紀錄","清晨的景色","你想捕捉與之前不同的露營回憶。",
+      ["完成一組景色筆記",[-5,3,8,0,0,4]],["留在營位畫速寫",[2,4,6,0,-2,2]],["和同好交換觀察資料",[-2,3,5,0,0,3]]],
+    ["social","社團與同好","營區交流","附近隊伍提出共同整理公共區域的邀請。",
+      ["擔任紀錄與協調",[-5,5,5,0,0,4]],["參與整理",[-10,6,8,0,0,2]],["捐出遊戲補給用品",[0,4,4,-1,0,1]]],
+    ["budget","採買與規劃","路線預算表","旅程開支比預期多，需要重新分配剩餘資源。",
+      ["刪減非必要開支",[0,2,-3,0,9,3]],["調整下一站採買",[-3,4,0,1,0,3]],["保留全部備援預算",[-2,6,-2,0,0,2]]],
+    ["rest","休息與調整","深夜前的營區時光","你決定如何結束今日的戶外生活。",
+      ["提前休息",[18,4,4,-1,0,0]],["寫下今日手帳",[1,2,8,0,0,4]],["整理器材與明日清單",[-4,8,5,0,0,3]]],
+    ["arrival","通勤與接駁","回程備案","有一段轉乘時程調整，需要重新編排序列。",
+      ["預留緩衝時間",[3,8,-2,0,-6,2]],["購買替代交通票",[10,6,3,0,-20,1]],["依既有路線微調",[-5,3,1,0,0,4]]],
+    ["setup","紮營與裝備","儀器檢查","你的裝備紀錄顯示需要確認零件狀態。",
+      ["使用備件更換",[-3,10,3,-1,0,2]],["找營區服務點協助",[4,8,4,0,-15,1]],["停下活動逐項檢查",[-7,7,0,0,0,4]]],
+    ["weather","天候判斷","替代活動提案","原訂的活動因地區管理措施而暫停。",
+      ["遵守公告改做手帳",[3,9,3,0,0,3]],["參與營區室內活動",[7,7,6,0,-8,1]],["與夥伴重新分派工作",[-4,8,5,0,0,4]]],
+    ["food","炊事與補給","乾糧清單","你需要在簡單餐點與節省遊戲補給之間選擇。",
+      ["取用剩餘乾糧",[12,2,2,-1,0,1]],["購買熱食",[17,3,6,0,-18,0]],["整理食材帳目",[3,2,1,0,0,3]]],
+    ["nature","觀察與紀錄","無痕旅行紀錄","有一個讓後續旅人也能享受景色的機會。",
+      ["協助營區友善整理",[-8,8,7,0,0,3]],["完成環境觀察手冊",[-4,4,5,0,0,4]],["到管理站回報",[-2,6,3,0,-4,2]]],
+    ["social","社團與同好","同好交流筆記","同行者擅長的風格與你不同，提出新的分工方式。",
+      ["互相分享技能",[-3,4,6,0,0,4]],["提供資源交換",[-1,4,8,-1,0,3]],["重新整理分工",[5,5,2,0,0,2]]],
+    ["budget","採買與規劃","備件需求變化","你需要分配剩餘預算給未知的情況。",
+      ["添購基本補給",[-1,4,3,2,-12,1]],["保留目前資源",[-2,4,-1,0,0,3]],["出售不使用的遊戲耗材",[-3,1,0,-1,10,2]]],
+    ["rest","休息與調整","收帳前的準備","今晚安排會影響最後一段旅程。",
+      ["預留休息時間",[17,4,6,-1,0,0]],["更新收帳清單",[-2,8,3,0,0,4]],["整理回憶與資源",[4,3,7,0,0,3]]],
+    ["arrival","通勤與接駁","路線備忘","你要將這次行程的一項經驗留下。",
+      ["記錄實用轉乘經驗",[-4,5,3,0,0,4]],["休息後再整理",[13,3,3,-1,0,1]],["安排簡便回程",[4,6,3,0,-8,2]]]
+  ];
+  const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+  const keys=["stamina","safety","mood","supplies","cash","insight"];
+  const idFor=(camp,season,profile,tier)=>[camp,season,profile,tier].join("|");
+  function seed(str){let n=2166136261;for(const c of str){n=Math.imul(n^c.charCodeAt(0),16777619);}return n>>>0;}
+  function shuffled(list,s){const a=list.slice();let n=seed(s);for(let i=a.length-1;i;i--){n=(Math.imul(n,1664525)+1013904223)>>>0;let j=n%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+  const fresh=()=>({schema:1,records:{},active:null,selected:{camp:"",season:0,profile:"light",tier:0},careerXp:0,playMs:0,coreTrips:0,attempts:0});
+  function makeMission(camp,season,profile,tier){
+    if(!camp||!Number.isInteger(season)||season<0||season>3||!PROFILES.some(p=>p.id===profile)||!Number.isInteger(tier)||!TIERS[tier])throw Error("invalid mission");
+    const id=idFor(camp.id,season,profile,tier),t=TIERS[tier];
+    // 平衡不同類別：每張任務前六步涵蓋交通、營位、天氣、炊事、紀錄與休整，後續從餘卡抽取且不重複。
+    const primary=["arrival","setup","weather","food","nature","rest"].map(cat=>shuffled(E.map((e,i)=>i).filter(i=>E[i][0]===cat),id+cat)[0]);
+    const deck=shuffled(primary,id+"primary").concat(shuffled(E.map((_,i)=>i).filter(i=>!primary.includes(i)),id+"extra")).slice(0,t.steps);
+    const cap=t.capacity, island=camp.region==="離島", high=!!camp.highAlt;
+    return {id,campId:camp.id,season,profile,tier,deck,step:0,history:[],
+      stats:{stamina:cap,safety:clamp(74-(high?7:0)-(season===3?5:0),0,100),mood:60,supplies:5+Math.floor(tier/2),cash:85+(island?10:0),insight:0},
+      modifiers:{island,high}, status:"running"};
+  }
+  function rankFor(stats){return Math.round((stats.stamina+stats.safety+stats.mood)/3*.72+Math.min(stats.cash,100)*.10+Math.min(stats.supplies*10,100)*.08+Math.min(stats.insight*8,100)*.10);}
+  function adjusted(m,choice){
+    const row=E[m.deck[m.step]], val=row[4+choice][1].slice();
+    if(row[0]==="weather"&&m.modifiers.high){val[0]-=m.season===3?5:2;}
+    if(row[0]==="arrival"&&m.modifiers.island){val[4]-=3;}
+    if(row[0]==="food"&&m.season===3&&val[0]>0)val[0]+=2;
+    if(m.tier>=2&&val[0]<0)val[0]-=m.tier-1;
+    return val;
+  }
+  function feasible(m,choice){
+    if(!m||m.status!=="running"||!Number.isInteger(choice)||choice<0||choice>2||m.step>=m.deck.length)return false;
+    const v=adjusted(m,choice);
+    return m.stats.supplies+v[3]>=0&&m.stats.cash+v[4]>=0;
+  }
+  function apply(m,choice){
+    if(!feasible(m,choice))throw Error("資源不足或行程已結束");
+    const v=adjusted(m,choice),next={...m,stats:{...m.stats},history:m.history.slice()};
+    keys.forEach((k,i)=>{next.stats[k]=clamp(next.stats[k]+v[i],0,k==="insight"?100:k==="supplies"?12:100);});
+    next.history.push({encounter:m.deck[m.step],choice});next.step++;
+    const p=PROFILES.find(p=>p.id===m.profile),t=TIERS[m.tier];
+    if(next.stats.stamina===0||next.stats.safety<20){next.status="withdrawn";}
+    else if(next.step===next.deck.length){
+      next.score=rankFor(next.stats);
+      const goals=Object.entries(p.goal).every(([k,v])=>next.stats[k]>=v);
+      next.status=goals&&next.score>=t.score?"complete":"partial";
+    }
+    return next;
+  }
+  function unlock(l,mission,level){
+    const t=TIERS[mission.tier];
+    if(level<t.req)return {ok:false,reason:"原版玩家需 Lv."+t.req};
+    if(mission.tier>0){
+      const prev=idFor(mission.campId,mission.season,mission.profile,mission.tier-1);
+      if(!Object.hasOwn(l.records,prev))return {ok:false,reason:"先完成同營地、季節及流派的上一級"};
+    }
+    return {ok:true,reason:""};
+  }
+  function validMission(m,camps){
+    return !!m&&typeof m==="object"&&camps.some(c=>c.id===m.campId)&&Number.isInteger(m.season)&&m.season>=0&&m.season<4&&PROFILES.some(p=>p.id===m.profile)&&Number.isInteger(m.tier)&&!!TIERS[m.tier]&&
+      m.id===idFor(m.campId,m.season,m.profile,m.tier)&&m.status==="running"&&Array.isArray(m.deck)&&m.deck.length===TIERS[m.tier].steps&&new Set(m.deck).size===m.deck.length&&m.deck.every(i=>Number.isInteger(i)&&E[i])&&
+      Number.isInteger(m.step)&&m.step>=0&&m.step<m.deck.length&&Array.isArray(m.history)&&m.history.length===m.step&&m.history.every((h,i)=>h&&h.encounter===m.deck[i]&&Number.isInteger(h.choice)&&h.choice>=0&&h.choice<3)&&
+      m.modifiers&&typeof m.modifiers.high==="boolean"&&typeof m.modifiers.island==="boolean"&&m.stats&&keys.every(k=>Number.isFinite(m.stats[k])&&m.stats[k]>=0&&m.stats[k]<=(k==="supplies"?12:100));
+  }
+  function normalize(l,camps){
+    if(!l||l.schema!==1||typeof l!=="object"){const d=fresh();d.selected.camp=camps[0]?.id||"";return d;}
+    const out={...fresh(),...l};
+    out.records={};
+    const campIds=new Set(camps.map(c=>c.id));
+    for(const [k,r] of Object.entries(l.records||{})){
+      const [camp,s,p,t]=k.split("|");
+      if(campIds.has(camp)&&["0","1","2","3"].includes(s)&&PROFILES.some(x=>x.id===p)&&["0","1","2","3"].includes(t)&&r&&Number.isFinite(r.score))out.records[k]={score:clamp(Math.round(r.score),0,100)};
+    }
+    for(const key of ["careerXp","playMs","coreTrips","attempts"])out[key]=Math.max(0,Number.isFinite(out[key])?out[key]:0);
+    out.active=validMission(l.active,camps)?l.active:null;
+    const sel=l.selected||{}, profile=PROFILES.some(p=>p.id===sel.profile)?sel.profile:"light";
+    out.selected={camp:campIds.has(sel.camp)?sel.camp:camps[0]?.id||"",season:Number.isInteger(sel.season)&&SEASONS[sel.season]?sel.season:0,profile,tier:Number.isInteger(sel.tier)&&TIERS[sel.tier]?sel.tier:0};
+    return out;
+  }
+  const API={VERSION,LIMITS,PROFILES,TIERS,SEASONS,E,keys,fresh,makeMission,adjusted,feasible,apply,rankFor,idFor,unlock,normalize};
+  if(typeof module!=="undefined"&&module.exports){module.exports=API;return;}
+  root.ShanlanLongplayEngine=API;
+})(typeof window!=="undefined"?window:globalThis);</script><script>
+"use strict";const A=window.ShanlanLongplayEngine,CAMPS=[{"id": "camp_pinglin", "name": "坪林溪畔新手營地", "region": "北部", "highAlt": false}, {"id": "camp_shimen", "name": "石門海岸風車營地", "region": "北部", "highAlt": false}, {"id": "camp_lala", "name": "拉拉山神木森林營地", "region": "北部", "highAlt": true}, {"id": "camp_hsinchu", "name": "尖石竹林雲霧營地", "region": "北部", "highAlt": true}, {"id": "camp_taian", "name": "苗栗泰安竹林溫泉營地", "region": "中部", "highAlt": false}, {"id": "camp_ershui", "name": "二水鐵道微風營地", "region": "中部", "highAlt": false}, {"id": "camp_sunmoon", "name": "日月潭水社湖畔營地", "region": "中部", "highAlt": false}, {"id": "camp_qingjing", "name": "清境雲頂牧場營地", "region": "中部", "highAlt": true}, {"id": "camp_hehuanshan", "name": "合歡山高海拔秘境", "region": "中部", "highAlt": true}, {"id": "camp_alishan", "name": "阿里山茶園星空營地", "region": "南部", "highAlt": true}, {"id": "camp_namaxia", "name": "那瑪夏溪谷螢火蟲營地", "region": "南部", "highAlt": false}, {"id": "camp_kenting", "name": "墾丁珊瑚礁海灣營地", "region": "南部", "highAlt": false}, {"id": "camp_yilan", "name": "宜蘭南澳山腳營地", "region": "東部", "highAlt": false}, {"id": "camp_taroko", "name": "太魯閣峽谷口森林營地", "region": "東部", "highAlt": false}, {"id": "camp_ruisui", "name": "瑞穗牧場星光營地", "region": "東部", "highAlt": false}, {"id": "camp_chihpen", "name": "知本溫泉森林營地", "region": "東部", "highAlt": false}, {"id": "camp_penghu", "name": "澎湖蒔裡沙灘星空營地", "region": "離島", "highAlt": false}, {"id": "camp_liuqiu", "name": "小琉球厚石礁岩海風營地", "region": "離島", "highAlt": false}, {"id": "camp_green", "name": "綠島朝日溫泉海景營地", "region": "離島", "highAlt": false}, {"id": "camp_lanyu", "name": "蘭嶼朗島海灣銀河營地", "region": "離島", "highAlt": false}],STORE="shanlan_phase1_demo_preview",names={stamina:"體力",safety:"安全",mood:"心情",supplies:"補給",cash:"預算",insight:"知識"};
+let raw=null;try{raw=JSON.parse(localStorage.getItem(STORE))}catch(e){}let l=A.normalize(raw,CAMPS),notice="";
+function save(){try{localStorage.setItem(STORE,JSON.stringify(l))}catch(e){notice+="（此瀏覽模式不支援存檔）"}}
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+function option(v,n,sel){return '<option value="'+esc(v)+'" '+(sel?'selected':'')+'>'+esc(n)+'</option>'}
+function pick(k,v){l.selected[k]=k==="season"||k==="tier"?Number(v):v;notice="";render()}
+function start(){const s=l.selected,c=CAMPS.find(x=>x.id===s.camp),m=A.makeMission(c,s.season,s.profile,s.tier);if(!A.unlock(l,m,10).ok)return;l.active=m;l.attempts++;notice="";render()}
+function choose(i){if(!A.feasible(l.active,i))return;let m=A.apply(l.active,i);l.active=m;if(m.status!=="running"){if(m.status==="complete"){const r=l.records[m.id];l.records[m.id]={score:Math.max(r?.score||0,m.score)};if(!r)l.careerXp+=30+20*m.tier;notice="認證成功！評分 "+m.score+"／100。"}else notice=m.status==="partial"?"完成行程但尚未符合認證（"+m.score+" 分），可再試一次。":"資源風險超出門檻，行程撤回。";l.active=null}render()}
+function cancel(){if(confirm("撤回遠征？")){l.active=null;notice="已撤回。";render()}}
+function render(){
+  save();
+  const status=document.getElementById("count"),count=Object.keys(l.records).length;
+  status.innerHTML="<strong>認證 "+count+" / 960</strong>　遠征經驗 "+l.careerXp+'<div class="bar"><div style="width:'+count/960*100+'%"></div></div>';
+  let html=notice?'<section class="note">'+esc(notice)+'</section>':"";
+  if(l.active){let m=l.active,row=A.E[m.deck[m.step]],p=A.PROFILES.find(x=>x.id===m.profile),c=CAMPS.find(x=>x.id===m.campId);
+    html+='<section><h2>'+esc(c.name)+'</h2><p class="muted">'+A.SEASONS[m.season]+'季・'+esc(p.name)+'・'+A.TIERS[m.tier].name+'　'+(m.step+1)+'／'+m.deck.length+'</p><div class="bar"><div style="width:'+m.step/m.deck.length*100+'%"></div></div><div class="metrics">'+A.keys.map(k=>'<div class="metric">'+names[k]+'<strong>'+m.stats[k]+'</strong></div>').join("")+'</div><p class="muted">目標：'+Object.entries(p.goal).map(([k,v])=>names[k]+' ≥ '+v).join("、")+'；評分 ≥ '+A.TIERS[m.tier].score+'</p><h3>'+esc(row[2])+'</h3><p>'+esc(row[3])+'</p>'+[0,1,2].map(i=>'<button class="choice" '+(A.feasible(m,i)?"":"disabled")+' onclick="choose('+i+')">'+esc(row[4+i][0])+'<span>'+A.adjusted(m,i).map((v,j)=>v?names[A.keys[j]]+" "+(v>0?"+":"")+v:"").filter(Boolean).join("　")+'</span></button>').join("")+'<button class="outline" onclick="cancel()">撤回行程</button></section>';
+  }else{const s=l.selected,c=CAMPS.find(x=>x.id===s.camp),p=A.PROFILES.find(x=>x.id===s.profile),m=A.makeMission(c,s.season,s.profile,s.tier),gate=A.unlock(l,m,10);
+    html+='<section><h2>選擇遠征</h2><div class="grid"><label>營地<select onchange="pick(&quot;camp&quot;,this.value)">'+CAMPS.map(x=>option(x.id,x.name,x.id===s.camp)).join("")+'</select></label><label>季節<select onchange="pick(&quot;season&quot;,this.value)">'+A.SEASONS.map((x,i)=>option(i,x+"季",i===s.season)).join("")+'</select></label><label>流派<select onchange="pick(&quot;profile&quot;,this.value)">'+A.PROFILES.map(x=>option(x.id,x.name,x.id===s.profile)).join("")+'</select></label><label>難度<select onchange="pick(&quot;tier&quot;,this.value)">'+A.TIERS.map((x,i)=>option(i,x.name+"（"+x.steps+" 個情境）",i===s.tier)).join("")+'</select></label></div><p class="note">'+esc(p.desc)+'。通過條件：'+Object.entries(p.goal).map(([k,v])=>names[k]+' ≥ '+v).join("、")+'；評分 ≥ '+A.TIERS[s.tier].score+'</p>'+(l.records[m.id]?'<p class="muted">最佳評分 '+l.records[m.id].score+'</p>':"")+(!gate.ok?'<p class="muted">'+esc(gate.reason)+'</p>':"")+'<button '+(gate.ok?"":"disabled")+' onclick="start()">開始遊玩</button></section>';
+  }
+  document.getElementById("app").innerHTML=html;
+}
+render();
+</script><script>
+/* 山嵐手帳 V1.2.0 Phase 2 ─ 人生旅程、職業、交通、精選多日路線。
+   原創遊戲內容；數值與地點皆為虛構遊戲模型，不是交通或戶外活動指引。 */
+(function(root){
+"use strict";
+const VERSION="1.2.0",clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const copy=o=>JSON.parse(JSON.stringify(o));
+const statKeys=["energy","mood","skill","network","reputation","fund"];
+const statNames={energy:"精神",mood:"心情",skill:"職涯能力",network:"人脈",reputation:"口碑",fund:"旅人基金"};
+const routeKeys=["energy","safety","budget","memory"],routeNames={energy:"體力",safety:"風險管理",budget:"旅費餘額",memory:"旅程紀錄"};
+// Choices: label, resulting narrative, [精神、心情、能力、人脈、口碑、基金]
+const S=(title,text,...choices)=>({title,text,choices:choices.map(([label,result,effect])=>({label,result,effect}))});
+const CHAPTERS=[
+{id:"c01",age:18,title:"畢業那一天",subtitle:"從一張車票開始",scenes:[
+S("放學後的約定","畢業典禮結束，朋友問你暑假打算做什麼。你第一次將露營當成自己的目標。",["把計畫寫進手帳","你留下第一張旅程計畫。",[-3,7,5,0,1,0]],["邀朋友一起出發","幾位朋友開始交換營地消息。",[-3,6,1,6,1,0]],["先盤點零用錢","你整理出可運用的旅費。",[-2,2,3,0,0,25]]),
+S("第一次整理背包","背包裡放不下所有帶來的物品。你希望下一次出門不再手忙腳亂。",["做一張物品清單","你找到自己真正需要的物品。",[-4,3,8,0,2,0]],["向老手詢問想法","你得到很多不同的整理方式。",[-2,4,4,5,1,0]],["選擇簡單的日常用品","你保留大部分預算。",[-2,2,3,0,0,15]]),
+S("第一張手帳照片","第一次短旅回家，你把照片貼進手帳，寫下自己的感受。",["記下成功與失敗","你開始累積自己的經驗。",[-2,6,8,0,2,0]],["分享給畢業同學","同學期待下一趟旅程。",[-2,8,2,5,3,0]],["規劃下一次預算","你把旅行與生活費分開。",[-2,2,5,0,1,20]])]},
+{id:"c02",age:18,title:"第一份打工",subtitle:"想旅行，也要能生活",gate:{shifts:1},scenes:[
+S("新的排班表","打工店長交給你排班表，旅行和工作開始需要協調。",["安排固定班表","你學會事前規劃。",[-4,2,6,2,1,0]],["和同事交換安排","你認識工作上的夥伴。",[-3,4,3,6,2,0]],["多接一段短班","工作量增加，旅費更充裕。",[-12,-2,3,1,0,40]]),
+S("裝備展示架","你看到心儀的裝備，但覺得一次買齊不是唯一選擇。",["做功能比較","你養成比較裝備的習慣。",[-3,4,7,0,1,0]],["交流二手裝備心得","你認識幾位熱愛裝備的玩家。",[-3,5,3,5,2,0]],["延後購買","你保留旅程基金。",[-2,1,3,0,0,35]]),
+S("領到第一筆薪水","你想為下一趟旅程預留一個小小目標。",["設定旅行預算","你的基金逐步穩定。",[-2,4,5,0,0,35]],["與朋友慶祝","大家相約下個假期。",[-3,8,2,5,2,-20]],["留下工作筆記","你更熟悉工作節奏。",[-3,2,8,1,2,0]])]},
+{id:"c03",age:18,title:"搭車去看海",subtitle:"探索公共運輸的界線",gate:{routes:1},scenes:[
+S("轉乘的空檔","一段轉乘時間拉長，你和同行者重新安排當天的遊戲行程。",["調整行程順序","你找到較合適的遊程節奏。",[-4,3,7,0,2,0]],["和夥伴分工","你們開始有默契。",[-3,5,3,6,2,0]],["留在休息區寫手帳","你將這段經驗變成紀錄。",[3,5,4,0,1,0]]),
+S("海邊的明信片","你在營區商店遇見一位也在環島的玩家。",["交換旅程故事","你得到一份新的探索清單。",[-2,6,3,6,2,0]],["記錄車票與支出","你累積了交通規劃經驗。",[-3,4,8,0,1,0]],["買一張紀念明信片","你留下一點旅行回憶。",[-2,10,1,2,1,-15]]),
+S("機車旅行的念頭","回家路上，你開始想像更獨立的旅行方式。",["先安排遊戲駕訓","你建立了交通成長目標。",[-2,5,6,0,1,0]],["和朋友討論","你收集各種玩家風格。",[-2,6,3,6,1,0]],["先存下一筆預算","你更接近購車目標。",[-2,3,2,0,0,50]])]},
+{id:"c04",age:19,title:"我的第一台機車",subtitle:"從轉乘旅人到機車露營",gate:{vehicle:"moto"},scenes:[
+S("新車抵達","你看著新取得的遊戲機車，思考如何安排載物與旅行節奏。",["制定載物計畫","你建立獨立的裝備配置。",[-4,4,8,0,2,0]],["拜訪同好分享經驗","幾位玩家樂於交流。",[-3,6,3,6,2,0]],["把旅費留作維護基金","你的財務規劃更穩定。",[-2,2,4,0,0,35]]),
+S("第一次機車短旅","旅程跟過往搭車不同，你想找出新的舒適節奏。",["規劃短距遊程","你找到合適的遊戲路線。",[-3,5,7,0,2,0]],["邀同好於營區相會","營地多了交流的機會。",[-2,7,2,6,1,0]],["先完成簡單手帳任務","旅行成為容易開始的習慣。",[-2,6,4,1,2,0]]),
+S("回到住處","你將照片貼入新的機車旅行篇章。",["整理新舊旅行差異","你熟悉兩種交通風格。",[-2,4,8,0,2,0]],["邀人共寫遊記","你的手帳有了更多故事。",[-2,7,3,6,2,0]],["整理維護預算","你留了一筆之後的旅費。",[-2,3,3,0,0,35]])]},
+{id:"c05",age:20,title:"跨越山與城市",subtitle:"不同地區的長程挑戰",gate:{vehicleRoutes:{moto:1}},scenes:[
+S("第二座山的故事","你想將以往零散的山林照片組成一個主題。",["製作地區專題","你的觀察能力進了一步。",[-3,5,8,0,2,0]],["拜訪認識的玩家","你聽見不同旅人的故事。",[-3,6,3,6,2,0]],["重新整理補給帳","你找出行程的預算差異。",[-2,3,4,0,0,30]]),
+S("跨區相遇","不同地區的露友邀請你加入一場小聚。",["參與交流活動","你累積了跨區人脈。",[-4,7,3,8,2,0]],["分享既有手帳","你的露營故事受到肯定。",[-3,6,6,3,4,0]],["留一份簡短整理","你保持自己的旅行步調。",[-2,4,5,1,1,0]]),
+S("選擇下一步","一路走來，你發現自由不一定等於安排更多。",["整理輕裝風格","你持續發展自己的方式。",[-3,4,9,0,2,0]],["整理社團提案","你的交流計畫逐漸成形。",[-3,6,3,6,3,0]],["累積進階交通基金","你為未來保留選擇。",[-2,2,3,0,0,55]])]},
+{id:"c06",age:21,title:"職涯與旅途",subtitle:"工作、生活和露營的平衡",gate:{shifts:6},scenes:[
+S("工作有了新挑戰","你開始負責更重要的工作，也希望旅行計畫不被打亂。",["改善工作流程","你得到工作夥伴肯定。",[-5,3,9,2,3,0]],["與同事協調","你的團隊合作更成熟。",[-3,5,3,7,3,0]],["調整自己的開支","你保留下一階段旅費。",[-3,2,4,0,0,55]]),
+S("露營用品的邀請","店裡邀請你分享初學者物品整理心得。",["整理成入門清單","你的內容對新手有幫助。",[-4,6,8,2,4,0]],["與朋友一起示範","你的同好網路更廣。",[-3,7,4,7,3,0]],["先進行資料整理","你練習以簡單方式表達。",[-2,3,6,0,2,0]]),
+S("想開車去更遠的地方","你開始規劃下一段交通成長路線，不必急著完成。",["安排遊戲駕訓","你有了下一個學習方向。",[-3,4,7,0,1,0]],["討論共同出遊","朋友開始約定下一段旅程。",[-2,7,3,6,2,0]],["增加車輛基金","你持續把旅行費獨立管理。",[-2,2,3,0,0,70]])]},
+{id:"c07",age:22,title:"車輪上的新空間",subtitle:"汽車露營與攜帶策略",gate:{vehicle:"car"},scenes:[
+S("後車廂的新問題","有了更多空間，你反而需要選擇哪些裝備值得攜帶。",["建立用途分區","你的配置思維更清楚。",[-4,4,9,0,2,0]],["向團露同好交流","你得到各種物品分類想法。",[-3,6,3,6,2,0]],["只增加必要用品","你保留之後的旅行基金。",[-2,3,4,0,0,40]]),
+S("第一次多人規劃","朋友提出一起分工完成新的營地計畫。",["設計工作分配","活動流程更順暢。",[-4,5,7,3,3,0]],["照顧新手需求","大家感覺更安心。",[-4,7,3,7,4,0]],["整理預算共識","共同費用變得透明。",[-3,4,5,3,2,20]]),
+S("多了新的選擇","你仍喜歡偶爾輕裝搭車，不希望新車限制旅行方式。",["保留多種交通玩法","你成為更靈活的旅人。",[-3,5,7,0,2,0]],["規劃家庭友善行程","你的交遊故事更豐富。",[-3,7,3,6,3,0]],["整理長程支出","你開始評估後續維護費。",[-2,3,4,0,0,45]])]},
+{id:"c08",age:23,title:"共同的露營手帳",subtitle:"讓朋友成為旅程的一部分",gate:{vehicleRoutes:{car:1}},scenes:[
+S("社團活動招募","新成員想參與，你希望每個人都能找到適合自己的節奏。",["規劃分組活動","你開始建立帶隊能力。",[-4,5,8,4,4,0]],["讓大家分享想法","團隊凝聚力提高。",[-3,7,3,8,4,0]],["提供簡單紀錄表","你找到清楚的協作方式。",[-3,4,6,2,3,0]]),
+S("意見不完全相同","成員對活動安排有不同想法，你希望大家保持自在。",["安排替代方案","你找到兼顧差異的方法。",[-4,5,8,3,3,0]],["邀請不同風格代表","大家都能發表意見。",[-3,7,3,8,3,0]],["簡化共同任務","你讓活動更容易參與。",[-2,5,5,2,2,0]]),
+S("一起完成的新照片","大家決定讓這次旅程留下一份共同手帳。",["設計一個專題","你累積了作品。",[-3,7,8,3,4,0]],["寫下夥伴的故事","同好關係更加深刻。",[-3,8,3,8,4,0]],["整理活動經費","社團建立透明制度。",[-3,4,5,2,3,25]])]},
+{id:"c09",age:24,title:"山嵐小隊",subtitle:"從參與者成為組織者",gate:{routes:3},scenes:[
+S("新的小隊名稱","你想成立一個自己的露營小隊，先思考團隊重視什麼。",["把學習放在第一位","小隊重視經驗交流。",[-3,6,8,3,4,0]],["把友善放在第一位","小隊形成互助文化。",[-3,7,3,8,4,0]],["把彈性放在第一位","小隊保持不同玩法。",[-2,5,5,4,3,0]]),
+S("新人加入","第一次加入小隊的人對露營感到好奇。",["製作入門任務","你可以帶人學習。",[-4,6,8,3,4,0]],["讓老手與新人互助","成員彼此更熟悉。",[-3,7,3,8,4,0]],["給大家自由探索","每個人都可保留個人節奏。",[-2,6,5,3,3,0]]),
+S("第一場小隊活動","活動辦完，你想把經驗化成下一次的準備。",["整理活動檢討","你獲得帶隊能力。",[-4,5,9,3,4,0]],["聽取成員回饋","你更了解團隊想法。",[-3,7,4,8,4,0]],["留下共同旅行基金","下次活動多了一些資源。",[-2,4,4,2,3,55]])]},
+{id:"c10",age:25,title:"移動的營地夢",subtitle:"朝露營車旅行規劃",gate:{vehicleRoutes:{car:2}},scenes:[
+S("更長的旅行想像","你開始想要規劃多日行程，不只是抵達後拍照。",["建立行程模組","你把目的與資源配合起來。",[-4,5,9,0,4,0]],["邀成員參與企劃","你得到各式創意。",[-3,7,3,8,4,0]],["建立長途基金","你把願望化成預算。",[-2,3,4,0,2,70]]),
+S("露營車展的想法","你在遊戲中比較不同車輛旅行的優缺點。",["整理用途與限制","你不再只看外觀。",[-4,5,8,0,3,0]],["和同好交換需求","你理解交通選擇差異。",[-3,6,4,7,3,0]],["暫緩採購保留基金","你保持行程自由。",[-2,3,3,0,1,65]]),
+S("大計畫的起點","你決定把露營車旅行當成未來的選項。",["完成遊戲車輛專題","你獲得進階旅行能力。",[-4,6,9,0,4,0]],["召集小隊規劃","小隊準備一起成長。",[-3,7,4,8,4,0]],["先完成財務目標","你再次檢查可運用資源。",[-2,3,4,0,2,80]])]},
+{id:"c11",age:27,title:"車上的家",subtitle:"完成露營車路線",gate:{vehicle:"camper"},scenes:[
+S("第一次配置移動空間","遊戲露營車內的每個區域都可以有不同用途。",["把生活動線做成圖","你的配置能力更完整。",[-4,6,9,0,4,0]],["和夥伴交換設計","你得到更多生活想像。",[-3,7,4,7,4,0]],["保留維護資源","你希望旅程更加持久。",[-2,4,4,0,2,65]]),
+S("慢一點的環島旅行","你不再追求打卡數量，而是想了解每個地方的故事。",["建立深度探索專題","你學會更仔細觀察。",[-4,7,8,2,5,0]],["認識在地的遊戲角色","你的手帳內容更豐富。",[-3,8,3,8,5,0]],["保留自由日","你找到自己喜歡的節奏。",[4,7,4,0,2,0]]),
+S("回到第一張照片","你重新翻看十八歲的手帳，發現自己的旅行方式已經不同。",["整理成長紀錄","你完成一份個人作品。",[-3,8,9,0,5,0]],["與小隊分享","夥伴看見不同的人生旅程。",[-3,9,3,8,5,0]],["規劃下一項長期目標","你仍想保留探索的心情。",[-2,6,5,1,3,45]])]},
+{id:"c12",age:30,title:"山嵐領隊",subtitle:"自己的露營人生",gate:{vehicleRoutes:{camper:1},routes:6},scenes:[
+S("帶著新人回到起點","你回到屬於新手的第一個旅行故事。",["指導手帳整理","你將經驗傳給下一代玩家。",[-4,8,9,4,6,0]],["邀新人分享感受","小隊形成更開放的文化。",[-3,9,4,9,6,0]],["讓新人規劃自己的路線","你尊重不同的露營生活。",[-2,7,6,4,5,0]]),
+S("未來的營地藍圖","你想像一個提供多種玩家風格的虛構營地。",["建立營地管理概念","你開始形成經營思維。",[-4,7,10,2,6,0]],["讓社團一起設計","夥伴提出豐富的內容。",[-3,8,4,10,6,0]],["整理經營基金想法","你建立穩定的長期計畫。",[-3,5,6,2,4,100]]),
+S("未完的山嵐手帳","旅程不必有唯一結局。你為未來留下新的空白頁。",["成為裝備與料理導師","你選擇持續分享知識。",[-3,10,10,4,7,0]],["成為社團領隊","你選擇陪伴更多旅人。",[-3,10,4,10,7,0]],["成為自由旅行者","你選擇以自己的節奏探索。",[-2,10,6,4,6,60]])]}
+];
+const JOBS=[
+ {id:"store",name:"便利商店夥伴",req:0,base:110,energy:17,gain:[3,2,1],desc:"入門打工，穩定累積旅行基金。"},
+ {id:"outdoor",name:"戶外用品店助理",req:1,base:170,energy:22,gain:[6,2,2],desc:"增加裝備與職涯能力。"},
+ {id:"cafe",name:"咖啡店夥伴",req:2,base:195,energy:20,gain:[3,6,2],desc:"累積交流與服務經驗。"},
+ {id:"camp",name:"營區活動協助員",req:4,base:240,energy:25,gain:[5,4,5],desc:"提升合作與口碑。"},
+ {id:"guide",name:"遊戲遠征企劃助理",req:8,base:340,energy:26,gain:[8,5,6],desc:"將旅程經驗轉為職業能力。"}
+];
+const VEHICLES=[
+ {id:"transit",name:"大眾運輸",rank:0,chapter:0,price:0,training:0,fee:0,minLevel:1,energy:0,deposit:0},
+ {id:"moto",name:"機車露營",rank:1,chapter:3,price:950,training:2,fee:65,minLevel:5,energy:3,deposit:-10},
+ {id:"car",name:"汽車露營",rank:2,chapter:6,price:2800,training:3,fee:120,minLevel:8,energy:7,deposit:-5},
+ {id:"camper",name:"露營車",rank:3,chapter:10,price:5200,training:3,fee:180,minLevel:10,energy:9,deposit:10}
+];
+const R=(title,text,...choices)=>({title,text,choices:choices.map(([label,result,effect])=>({label,result,effect}))}); // v=[體力,風險管理,旅費餘額,旅程紀錄]
+const ROUTES=[
+{id:"north_first",name:"北北基入門雙日",days:2,min:0,chapter:0,deposit:65,reward:130,goals:{safety:45,memory:5},stops:["坪林","石門"],scenes:[
+R("溪畔出發","抵達坪林的虛構營區，你選擇第一個旅遊目標。",["做一頁旅程筆記","你記下交通與營位感受。",[-7,4,-3,4]],["和玩家交流","你學到新的手帳寫法。",[-4,3,-5,3]],["先休息整理","你保留體力供下一站。",[7,4,-8,1]]),
+R("海岸小旅行","石門的海景是這段旅程的第二個主題。",["記錄海岸風格","你完成一個海岸專題。",[-7,4,-4,4]],["在營區整理照片","你保留舒適的步調。",[4,4,-8,3]],["參與手帳交流","你收集同好靈感。",[-4,5,-3,3]]),
+R("返回城市","最後一段行程需要整理回程計畫。",["完成旅費帳","你留下可用的旅行資訊。",[-3,5,0,3]],["選擇舒適回程","你的精力保持充足。",[6,4,-12,1]],["完成旅程總結","兩個營地留下不同回憶。",[-4,4,-2,4]])]},
+{id:"rail_lake",name:"中部鐵道與湖畔",days:3,min:0,chapter:0,deposit:85,reward:165,goals:{safety:48,memory:7},stops:["二水","日月潭"],scenes:[
+R("鐵道小站","你將步行與交通體驗整理進旅行專題。",["製作車站筆記","你記錄小站特色。",[-7,4,-3,4]],["與旅人交換手帳","你獲得新的故事素材。",[-3,4,-6,3]],["安排舒適節奏","你有更多精神。",[5,5,-10,1]]),
+R("湖畔的清晨","遊戲營區的景色情節出現不同變化。",["整理湖景專題","你的回憶更完整。",[-6,3,-4,5]],["在核准活動區休息","你保持良好狀態。",[6,5,-8,2]],["交換照片構圖","你增加手帳記錄。",[-4,4,-4,4]]),
+R("第三天的清單","離開湖區前，整理這幾天的旅費與日誌。",["做完整的旅費分析","你留下規劃能力。",[-4,5,-2,4]],["留下簡潔的故事","你記下核心經驗。",[-1,4,0,3]],["先休息再回程","你的行程更舒適。",[7,5,-10,2]])]},
+{id:"moto_forest",name:"桃竹山林機旅",days:3,min:1,chapter:3,deposit:115,reward:230,goals:{safety:50,memory:8},stops:["拉拉山","尖石"],scenes:[
+R("森林行程規劃","你第一次使用自有遊戲交通工具進行跨區旅行。",["整理出發資源","你建立機旅的行程資料。",[-7,6,-5,4]],["採用營區安排的活動","你讓旅途保持舒適。",[3,5,-12,2]],["交流配裝筆記","你增加機車旅行的經驗。",[-5,4,-7,5]]),
+R("山嵐專題","在尖石的虛構營區，你想記下與前一站不同的感受。",["完成山林觀察","你的專題有了對照。",[-9,5,-3,6]],["留在公共空間交流","你收集更多故事。",[-4,6,-8,4]],["先休整","你保留行程資源。",[9,7,-12,1]]),
+R("整理機旅成果","你開始理解獨立交通也要管理成本。",["完成預算與回憶帳","你取得完整紀錄。",[-5,6,0,4]],["與同好交換整理","你的機旅手帳更充實。",[-4,5,-4,5]],["平順返回","你維持好體力。",[5,5,-12,2]])]},
+{id:"moto_south",name:"南台灣溪谷與茶園",days:4,min:1,chapter:4,deposit:145,reward:285,goals:{safety:52,memory:10},stops:["阿里山","那瑪夏"],scenes:[
+R("茶農故事","你在遊戲營區接觸到新的地區主題。",["整理地方故事","你留下茶園紀錄。",[-6,4,-5,5]],["選擇休整活動","你保留精神。",[7,6,-12,2]],["和同好交流","你補充手帳資訊。",[-3,4,-7,4]]),
+R("溪谷觀察","這一站的遊戲角色邀你做一份自然紀錄。",["完成觀察專題","你累積地區內容。",[-7,5,-5,6]],["和隊員共同記錄","你得到不同觀點。",[-4,6,-8,5]],["尊重營區安排休整","你保持體力。",[8,6,-12,1]]),
+R("第四天的回程","你希望兩個地點的內容可以比較，而不只是打卡。",["建立雙地區手帳","你做出一份比較作品。",[-5,6,-2,5]],["整理共同遊記","你留下隊員回憶。",[-3,5,-5,4]],["保留返程精神","你的資源保持穩定。",[7,6,-12,2]])]},
+{id:"car_east",name:"花東慢旅行",days:4,min:2,chapter:6,deposit:190,reward:375,goals:{safety:53,memory:12},stops:["花蓮","瑞穗","知本"],scenes:[
+R("峽谷口的旅行計畫","第一天以遊戲營區的安全活動作為探索起點。",["記錄區域差異","你完成第一個專題。",[-7,6,-5,5]],["參加營區活動","你得到不同的故事。",[-4,5,-10,4]],["安排舒適休整","你保留精力。",[8,7,-18,2]]),
+R("牧場手帳","你在瑞穗整理不同營地的生活風格。",["建立草地旅遊專題","你記錄了新的生活氛圍。",[-6,6,-5,6]],["和同行者互評","你建立共同的照片回憶。",[-3,4,-6,5]],["安排自由時間","你讓旅行不急不忙。",[7,6,-12,2]]),
+R("知本的最後一頁","第四天將幾個旅程主題串聯起來。",["完成跨區作品","你的手帳成果很豐富。",[-8,6,-4,7]],["製作精簡故事","你整理出關鍵回憶。",[-4,5,-5,5]],["保留回程資源","你完成穩定行程。",[6,7,-14,3]])]},
+{id:"car_central",name:"中部高地四日企劃",days:4,min:2,chapter:6,deposit:210,reward:410,goals:{safety:55,memory:12},stops:["日月潭","清境","合歡山周邊"],scenes:[
+R("湖區集合","大家抵達遊戲營區後，由你安排共同活動。",["明確分工","你記下領隊經驗。",[-5,8,-4,5]],["採簡單共同行程","你保持團隊舒適。",[5,5,-10,3]],["設計影像專題","你取得完整的第一頁。",[-7,4,-6,6]]),
+R("牧場專題","不同風格的隊員提出不同記錄方式。",["比較各種手帳風格","你得到互補觀點。",[-6,5,-5,6]],["安排營區交流","你留下團隊經驗。",[-3,6,-8,5]],["保留自由活動","你調整遊程節奏。",[7,7,-14,2]]),
+R("高地旅行總結","管理員提供幾種核准的遊戲活動，你選擇適合的替代方案。",["完成安全範圍紀錄","你完成三地對照。",[-6,8,-3,7]],["留在管理區完成手帳","你以舒適方式完成。",[3,8,-10,5]],["縮減活動保存資源","你把安全擺在前面。",[7,8,-5,3]])]},
+{id:"island_ferry",name:"離島文化與海風",days:4,min:0,chapter:2,only:["transit"],deposit:180,reward:300,goals:{safety:53,memory:10},stops:["澎湖","小琉球遊戲專題"],scenes:[
+R("海島手帳企劃","你參與虛構的離島旅遊專題，了解不同島嶼的故事。",["製作文化主題","你留下尊重不同文化的紀錄。",[-6,7,-4,5]],["選擇營區交流","你分享旅行觀察。",[-4,5,-7,4]],["保留等待與休息時間","你完成舒適行程。",[7,6,-14,2]]),
+R("沙灘觀察活動","遊戲管理員引導你在指定區域欣賞自然與海景。",["記錄自然主題","你新增一個海洋專題。",[-6,7,-5,6]],["在公共區域交流觀察","你記錄玩家心得。",[-3,6,-5,4]],["安排休息與整理","你降低疲憊。",[7,7,-10,2]]),
+R("島嶼與城市的對照","你將這次行程整理成一份海島篇章。",["完成文化與景觀對照","你留下深度旅行記錄。",[-5,6,-3,6]],["整理旅行經費","你建立島嶼旅遊資料。",[-3,6,0,4]],["選擇舒適回程","你保留體力。",[8,6,-15,2]])]},
+{id:"camper_ring",name:"露營車環島企劃",days:6,min:3,chapter:10,deposit:300,reward:650,goals:{safety:56,memory:16},stops:["新北","南投","屏東","花蓮"],scenes:[
+R("北部啟程","車內配置與團隊目的需要先取得共識。",["建立環島分工","你形成多日旅程紀錄。",[-5,7,-6,5]],["選擇較慢的行程","大家保持精神。",[6,6,-15,2]],["完成車內生活專題","你比較不同旅行方式。",[-7,5,-8,6]]),
+R("中部的共同回憶","第一輪移動後，團隊開始分享各自喜歡的營地生活。",["整理流派比較","你完成一個主題作品。",[-6,6,-5,6]],["設計共同交流","你保存團隊故事。",[-4,6,-8,5]],["安排完整休整","隊伍補充精神。",[10,7,-18,2]]),
+R("南部的停留","你希望拍照之外還能保留地方記憶。",["整理地方主題","你的環島內容更豐富。",[-7,6,-8,6]],["與營區角色交流","你留下幾篇訪談紀錄。",[-4,6,-10,5]],["安排休息與餐點","你保持合適步調。",[10,7,-20,2]]),
+R("東部最後一站","六天的旅程將要結束，你準備把成果整理成自己的長篇作品。",["建立環島完整手帳","你取得最完整的旅程成果。",[-8,8,-5,8]],["寫出團隊旅行故事","你留下大家的回憶。",[-4,7,-7,6]],["縮減專題平順返回","你保持資源與精神。",[8,8,-12,3]])]}
+];
+const fresh=()=>({schema:1,chapter:0,scene:0,days:0,stats:{energy:100,mood:75,skill:0,network:0,reputation:0,fund:600},owned:["transit"],training:{moto:0,car:0,camper:0},jobCounts:{},routeRecords:{},vehicleRoutes:{},route:null,storyHistory:[],last:"",restCount:0});
+const num=(n,min=0,max=1e9)=>Number.isFinite(n)?clamp(Math.floor(n),min,max):min;
+function totalShifts(l){return Object.values(l.jobCounts).reduce((a,n)=>a+n,0)}
+function totalRoutes(l){return Object.keys(l.routeRecords).filter(k=>l.routeRecords[k].completed>0).length}
+function normalize(input){
+ const l=fresh();if(!input||typeof input!=="object"||input.schema!==1)return l;
+ l.chapter=num(input.chapter,0,CHAPTERS.length);l.scene=l.chapter<CHAPTERS.length?num(input.scene,0,CHAPTERS[l.chapter].scenes.length-1):0;l.days=num(input.days);
+ for(const k of statKeys)l.stats[k]=Number.isFinite(input.stats?.[k])?num(input.stats[k],0,["energy","mood"].includes(k)?100:1e9):l.stats[k];
+ l.owned=VEHICLES.filter(v=>v.id==="transit"||Array.isArray(input.owned)&&input.owned.includes(v.id)).map(v=>v.id);
+ for(const v of VEHICLES.filter(v=>v.id!=="transit"))l.training[v.id]=num(input.training?.[v.id],0,v.training);
+ for(const j of JOBS){const n=num(input.jobCounts?.[j.id]);if(n)l.jobCounts[j.id]=n;}
+ for(const r of ROUTES){let x=input.routeRecords?.[r.id];if(x&&typeof x==="object")l.routeRecords[r.id]={completed:num(x.completed),attempts:Math.max(num(x.attempts),num(x.completed)),best:num(x.best,0,100)};}
+ for(const v of VEHICLES){let n=num(input.vehicleRoutes?.[v.id]);if(n)l.vehicleRoutes[v.id]=n;}
+ if(Array.isArray(input.storyHistory))l.storyHistory=input.storyHistory.filter(r=>r&&Number.isInteger(r.chapter)&&CHAPTERS[r.chapter]&&Number.isInteger(r.scene)&&CHAPTERS[r.chapter].scenes[r.scene]&&Number.isInteger(r.choice)&&r.choice>=0&&r.choice<=2).slice(0,36).map(r=>({chapter:r.chapter,scene:r.scene,choice:r.choice}));
+ l.last=typeof input.last==="string"?input.last.slice(0,240):"";l.restCount=num(input.restCount);
+ const a=input.route,r=ROUTES.find(x=>x.id===a?.id),v=VEHICLES.find(x=>x.id===a?.vehicle);
+ if(r&&v&&l.owned.includes(v.id)&&Number.isInteger(a.step)&&a.step>=0&&a.step<r.scenes.length&&a.stats&&routeKeys.every(k=>Number.isFinite(a.stats[k])&&a.stats[k]>=0&&a.stats[k]<=(k==="budget"?10000:100))&&Array.isArray(a.history)&&a.history.length===a.step&&a.history.every(i=>Number.isInteger(i)&&i>=0&&i<=2))
+  l.route={id:r.id,vehicle:v.id,step:a.step,stats:{...a.stats},history:a.history.slice()};
+ return l;
+}
+function gateChapter(l,i=l.chapter){
+ const c=CHAPTERS[i];if(!c)return "主線已完成";
+ const g=c.gate||{};
+ if(g.shifts&&totalShifts(l)<g.shifts)return "需累積打工 "+g.shifts+" 次";
+ if(g.routes&&totalRoutes(l)<g.routes)return "需完成 "+g.routes+" 條不同精選路線";
+ if(g.vehicle&&!l.owned.includes(g.vehicle))return "需取得 "+VEHICLES.find(v=>v.id===g.vehicle).name;
+ for(const [k,n] of Object.entries(g.vehicleRoutes||{}))if((l.vehicleRoutes[k]||0)<n)return "需使用 "+VEHICLES.find(v=>v.id===k).name+" 完成 "+n+" 趟精選路線";
+ return "";
+}
+function canDelta(stats,keys,effect){return keys.every((k,i)=>!(["energy","fund","budget","safety"].includes(k)&&stats[k]+effect[i]<0));}
+function delta(stats,keys,effect){keys.forEach((k,i)=>stats[k]=clamp(stats[k]+effect[i],0,["energy","mood","safety","memory"].includes(k)?100:1e9));}
+function fail(msg){return {ok:false,reason:msg}}
+function evolve(input,action){
+ const l=normalize(input),a=action||{},type=a.type;
+ if(l.route&&!["routeChoice","withdraw"].includes(type))return fail("精選路線進行中，請完成或撤回行程。");
+ if(type==="rest"){
+   l.stats.energy=clamp(l.stats.energy+38,0,100);l.stats.mood=clamp(l.stats.mood+8,0,100);l.days++;l.restCount++;l.last="休息一天，重新安排生活。";
+ }else if(type==="job"){
+   const j=JOBS.find(x=>x.id===a.id);if(!j||l.chapter<j.req)return fail("尚未解鎖此工作");
+   const mode=a.mode==="study"?"study":a.mode==="extra"?"extra":"regular";
+   const cost=j.energy+(mode==="extra"?8:mode==="study"?-3:0);if(l.stats.energy<cost+5)return fail("精神不足，先休息");
+   const wage=Math.round(j.base*(mode==="extra"?1.35:mode==="study"?.82:1));
+   l.stats.energy-=cost;l.stats.mood=clamp(l.stats.mood+(mode==="study"?3:mode==="extra"?-7:-2),0,100);
+   l.stats.fund+=wage;l.stats.skill+=j.gain[0]+(mode==="study"?4:0);l.stats.network+=j.gain[1];l.stats.reputation+=j.gain[2];l.days++;
+   l.jobCounts[j.id]=(l.jobCounts[j.id]||0)+1;l.last=j.name+"：取得旅人基金 "+wage+"，完成"+(mode==="extra"?"加班":mode==="study"?"學習班":"一般班")+"。";
+ }else if(type==="story"){
+   if(gateChapter(l))return fail(gateChapter(l));
+   const c=CHAPTERS[l.chapter],s=c.scenes[l.scene],ch=s.choices[a.choice];if(!ch)return fail("無效選項");
+   if(!canDelta(l.stats,statKeys,ch.effect))return fail("基金或精神不足");
+   delta(l.stats,statKeys,ch.effect);l.storyHistory.push({chapter:l.chapter,scene:l.scene,choice:a.choice});l.last=ch.result;l.scene++;
+   if(l.scene===c.scenes.length){l.chapter++;l.scene=0;l.days+=3;l.stats.fund+=80+l.chapter*15;l.stats.reputation+=3;l.last+=" 完成主線「"+c.title+"」，獲得章節基金。";}
+ }else if(type==="train"||type==="buy"){
+   const v=VEHICLES.find(x=>x.id===a.id&&x.id!=="transit");if(!v||l.owned.includes(v.id))return fail("車輛無效或已擁有");
+   if(l.chapter<v.chapter)return fail("尚未解鎖此交通階段");
+   if(type==="train"){
+     if(l.training[v.id]>=v.training)return fail("模擬培訓已完成");
+     if(l.stats.fund<v.fee||l.stats.energy<17)return fail("基金或精神不足");
+     l.stats.fund-=v.fee;l.stats.energy-=12;l.stats.skill+=5;l.days++;l.training[v.id]++;
+     l.last="完成 "+v.name+" 遊戲資格培訓 "+l.training[v.id]+"/"+v.training+"。";
+   }else{
+     if(l.training[v.id]<v.training)return fail("先完成遊戲資格培訓");
+     if(l.stats.fund<v.price)return fail("旅人基金不足");
+     l.stats.fund-=v.price;l.owned.push(v.id);l.last="已取得 "+v.name+"！";l.stats.mood=clamp(l.stats.mood+8,0,100);
+   }
+ }else if(type==="startRoute"){
+   const r=ROUTES.find(x=>x.id===a.id),v=VEHICLES.find(x=>x.id===a.vehicle);if(!r||!v)return fail("無效路線");
+   const why=routeGate(l,r,v);if(why)return fail(why);
+   const dep=r.deposit+v.deposit;
+   l.stats.fund-=dep;l.stats.energy-=10;
+   l.route={id:r.id,vehicle:v.id,step:0,stats:{energy:clamp(l.stats.energy+v.energy,0,100),safety:65,budget:dep,memory:0},history:[]};
+   const rec=l.routeRecords[r.id]||{completed:0,attempts:0,best:0};rec.attempts++;l.routeRecords[r.id]=rec;l.last="已預留旅費，開始 "+r.name+"。";
+ }else if(type==="routeChoice"||type==="withdraw"){
+   const m=l.route;if(!m)return fail("沒有進行中的路線");
+   const r=ROUTES.find(x=>x.id===m.id);
+   if(type==="routeChoice"){
+     const ch=r.scenes[m.step].choices[a.choice];if(!ch||!canDelta(m.stats,routeKeys,ch.effect))return fail("資源不足或無效選項");
+     delta(m.stats,routeKeys,ch.effect);m.history.push(a.choice);m.step++;l.last=ch.result;
+     if(m.step<r.scenes.length&&m.stats.energy>0&&m.stats.safety>=20)return{ok:true,state:l};
+   }
+   const passed=type==="routeChoice"&&m.step===r.scenes.length&&m.stats.energy>0&&Object.entries(r.goals).every(([k,v])=>m.stats[k]>=v);
+   const score=clamp(Math.round(m.stats.energy*.3+m.stats.safety*.35+Math.min(m.stats.memory*4,100)*.25+Math.min(m.stats.budget,100)*.1),0,100);
+   const rec=l.routeRecords[r.id]||{completed:0,attempts:1,best:0};const reward=passed?(rec.completed?Math.round(r.reward*.25):r.reward):0;
+   l.stats.fund+=m.stats.budget+reward;l.stats.energy=clamp(m.stats.energy,0,100);l.days+=passed?r.days:Math.max(1,Math.ceil(r.days*m.step/r.scenes.length));
+   if(passed){rec.completed++;rec.best=Math.max(rec.best,score);l.vehicleRoutes[m.vehicle]=(l.vehicleRoutes[m.vehicle]||0)+1;l.stats.reputation+=6;l.stats.skill+=7;l.stats.mood=clamp(l.stats.mood+9,0,100);}
+   l.routeRecords[r.id]=rec;l.route=null;l.last=(passed?"完成精選路線，評分 "+score+"，取得基金 "+reward+"。":"行程未認證／已撤回。")+ "未使用旅費 "+m.stats.budget+" 已退回。";
+ }else return fail("未知操作");
+ return{ok:true,state:l};
+}
+function routeGate(l,r,v){if(!l.owned.includes(v.id))return "尚未擁有此交通方式";if(r.chapter>l.chapter)return "需推進主線至第 "+r.chapter+" 章完成";if(v.rank<r.min||r.only&&!r.only.includes(v.id))return "交通方式不符路線";if(l.stats.fund<r.deposit+v.deposit)return "旅人基金不足";if(l.stats.energy<35)return "精神不足，先休息";return ""}
+function storyReady(l,i){return !gateChapter(l,i)}
+const API={VERSION,CHAPTERS,JOBS,VEHICLES,ROUTES,statKeys,statNames,routeKeys,routeNames,fresh,normalize,totalShifts,totalRoutes,gateChapter,canDelta,evolve,routeGate,storyReady};
+if(typeof module!=="undefined"&&module.exports){module.exports=API;return;}
+root.ShanlanLifeEngine=API;
+})(typeof window!=="undefined"?window:globalThis);
+
+</script>
+<script>
+(function(root){
+"use strict";
+const A=root.ShanlanLifeEngine;if(!A)return;
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const styles='<style>.life-shell{max-width:100%;}.life-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.life-card{background:#fffdf8;border:1px solid #ddd6c7;border-radius:12px;padding:14px;margin-bottom:12px;color:#27342b}.life-card h2{font-size:1.08rem;color:#315b48;margin:0 0 9px}.life-card h3{font-size:1rem;margin:12px 0 5px}.life-small{font-size:.85rem;color:#626e64}.life-progress{height:8px;background:#e6e1d6;border-radius:20px;overflow:hidden}.life-progress div{background:#46735c;height:100%}.life-stat{background:#edf3ee;border-radius:8px;padding:7px;text-align:center;font-size:.82rem}.life-stat b{display:block;font-size:1.1rem}.life-btn{border:1px solid #315b48;background:#315b48;color:white;border-radius:8px;margin:4px 0;padding:9px 12px;font:inherit;font-weight:600;min-height:43px;cursor:pointer}.life-btn:disabled{opacity:.45;cursor:not-allowed}.life-choice{width:100%;text-align:left;background:#edf3ee;color:#27342b;border-color:#c7dacd}.life-choice small{display:block;font-weight:400;font-size:.79rem;color:#536458}.life-form{display:flex;gap:8px;flex-wrap:wrap}.life-form select{min-width:0;max-width:100%;flex:1;font:inherit;padding:8px;border:1px solid #c7d5c9;border-radius:8px;background:#fff}.life-note{background:#e7f0e8;padding:8px 10px;border-radius:8px;margin:8px 0}.life-split{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.life-tag{background:#edf3ee;padding:3px 8px;border-radius:999px;font-size:.8rem}.life-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.life-tabs .life-btn{background:white;color:#315b48}.life-tabs .life-btn.active{background:#315b48;color:white}@media(max-width:430px){.life-grid{grid-template-columns:1fr}.life-split .life-btn{flex:1}.life-card{padding:12px}}</style>';
+const names=A.statNames,routeNames=A.routeNames;
+const effectText=(effect,keys,names)=>keys.map((k,i)=>effect[i]?names[k]+" "+(effect[i]>0?"+":"")+effect[i]:"").filter(Boolean).join(" · ");
+function init(env){
+ let pane="story",routeId=A.ROUTES[0].id,vehicleId="transit",note="";
+ const choose=(type,extra={})=>{let blocked=env.block?.(type);if(blocked){note=blocked;env.render();return;}
+   const old=env.get(),r=A.evolve(old,{type,...extra});if(r.ok){env.set(r.state,old);note="";}else note=r.reason;env.render();};
+ const opt=(v,n,sel)=>'<option value="'+esc(v)+'" '+(sel?'selected':'')+'>'+esc(n)+'</option>';
+ const action=(text,type,extra={},disabled=false,classes="")=>'<button class="life-btn '+classes+'" '+(disabled?"disabled ":"")+'onclick="ShanlanLifeUI.act('+esc(JSON.stringify(type))+','+esc(JSON.stringify(extra))+')">'+esc(text)+'</button>';
+ const card=(title,body)=>'<section class="life-card"><h2>'+esc(title)+'</h2>'+body+'</section>';
+ function content(){
+   const l=env.get(),c=A.CHAPTERS[l.chapter],storyAge=c?.age||30;
+   const tabs=[["story","人生主線"],["work","打工與休息"],["vehicle","交通工具"],["routes","多日旅行"],["records","旅人履歷"]];
+   const stats=A.statKeys.map(k=>'<div class="life-stat">'+names[k]+'<b>'+l.stats[k]+'</b></div>').join("");
+   let html=styles+'<div class="life-shell">'+card("🌿 山嵐：我的露營人生",'<div class="life-split"><span class="life-tag">劇情年齡 '+storyAge+' 歲</span><span class="life-tag">章節 '+l.chapter+' / '+A.CHAPTERS.length+'</span><span class="life-tag">遊戲日 '+l.days+'</span></div><div class="life-progress"><div style="width:'+l.chapter/A.CHAPTERS.length*100+'%"></div></div><div class="life-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px">'+stats+'</div><p class="life-small">旅人基金與原版金幣獨立；年齡屬於劇情階段，時間僅在遊戲行為中推進。數值與資格均為虛構遊戲設定。</p>'+(l.last?'<div class="life-note">'+esc(l.last)+'</div>':'')+(note?'<div class="life-note">'+esc(note)+'</div>':''));
+   html+='<div class="life-tabs">'+tabs.map(([id,title])=>'<button class="life-btn '+(pane===id?"active":"")+'" onclick="ShanlanLifeUI.tab(&quot;'+id+'&quot;)">'+title+'</button>').join("")+'</div>';
+   if(l.route&&pane!=="routes")html+=card("行程進行中","<p>目前正在精選多日旅行；其他人生操作暫停。</p><button class=\"life-btn\" onclick=\"ShanlanLifeUI.tab(&quot;routes&quot;)\">返回旅程</button>");
+   if(pane==="story"){
+     if(!c)html+=card("山嵐領隊","主線已完成。仍可重玩精選路線、工作、累積旅人基金與挑戰遠征。");
+     else{
+       const gate=A.gateChapter(l),sc=c.scenes[l.scene];
+       const body='<p class="life-small">第 '+(l.chapter+1)+' 章・'+esc(c.subtitle)+'｜情境 '+(l.scene+1)+' / '+c.scenes.length+'</p>'+
+        (gate?'<div class="life-note">解鎖條件：'+esc(gate)+'</div>':'')+
+        '<h3>'+esc(sc.title)+'</h3><p>'+esc(sc.text)+'</p>'+
+        sc.choices.map((x,i)=>'<button class="life-btn life-choice" '+(gate||l.route||!A.canDelta(l.stats,A.statKeys,x.effect)?'disabled ':'')+'onclick="ShanlanLifeUI.act(&quot;story&quot;,{&quot;choice&quot;:'+i+'})">'+esc(x.label)+'<small>'+esc(effectText(x.effect,A.statKeys,names))+'</small></button>').join("");
+       html+=card(c.title,body);
+     }
+     html+=card("主線紀錄",A.CHAPTERS.map((ch,i)=>'<p class="life-small">'+(i<l.chapter?"✓":i===l.chapter?"▶":"🔒")+' '+(i+1)+'. '+esc(ch.title)+' · '+ch.age+' 歲</p>').join(""));
+   }else if(pane==="work"){
+     html+=card("休息與生活安排","<p class=\"life-small\">休息一次推進 1 個遊戲日、恢復 38 精神及 8 心情，無須等待真實時間。</p>"+action("在家休息","rest",{},!!l.route));
+     html+=A.JOBS.map(j=>card(j.name,'<p class="life-small">'+esc(j.desc)+'｜已完成 '+(l.jobCounts[j.id]||0)+' 班</p>'+
+       (l.chapter<j.req?'<p class="life-small">需完成主線第 '+j.req+' 章</p>':'')+
+       '<div class="life-split">'+[["regular","一般班",j.base,j.energy],["study","學習班",Math.round(j.base*.82),j.energy-3],["extra","加班",Math.round(j.base*1.35),j.energy+8]].map(([mode,txt,w,c])=>action(txt+" +"+w+"／精神-"+c,"job",{id:j.id,mode},!!l.route||l.chapter<j.req||l.stats.energy<c+5)).join("")+'</div>')).join("");
+   }else if(pane==="vehicle"){
+     html+=A.VEHICLES.map(v=>{let owned=l.owned.includes(v.id),locked=l.chapter<v.chapter,trained=(l.training[v.id]||0)>=v.training;
+       return card(v.name,'<p class="life-small">'+(owned?"已擁有":locked?"完成主線第 "+v.chapter+" 章後開放":"資格培訓 "+(l.training[v.id]||0)+" / "+v.training)+'；購置基金 '+v.price+'</p><p class="life-small">遠征起始體力加成 '+v.energy+'；原版交通使用門檻 Lv.'+v.minLevel+'（另需已擁有）。</p>'+
+       (owned?'<span class="life-tag">已解鎖</span>':action("遊戲培訓（"+v.fee+"）","train",{id:v.id},locked||trained||!!l.route||l.stats.energy<17||l.stats.fund<v.fee)+" "+action("購置（"+v.price+"）","buy",{id:v.id},locked||!trained||!!l.route||l.stats.fund<v.price)));
+     }).join("");
+   }else if(pane==="routes"){
+     if(l.route){const m=l.route,r=A.ROUTES.find(r=>r.id===m.id),s=r.scenes[m.step];
+       html+=card(r.name,'<p class="life-small">遊戲 '+r.days+' 日企劃 · '+esc(r.stops.join(" → "))+'｜情境 '+(m.step+1)+'/'+r.scenes.length+'</p>'+
+         '<div class="life-progress"><div style="width:'+m.step/r.scenes.length*100+'%"></div></div>'+
+         '<div class="life-grid" style="margin-top:8px">'+A.routeKeys.map(k=>'<div class="life-stat">'+routeNames[k]+'<b>'+m.stats[k]+'</b></div>').join("")+'</div>'+
+         '<p class="life-small">認證條件：'+Object.entries(r.goals).map(([k,v])=>routeNames[k]+" ≥ "+v).join("、")+'，體力 > 0。</p><h3>'+esc(s.title)+'</h3><p>'+esc(s.text)+'</p>'+
+         s.choices.map((x,i)=>'<button class="life-btn life-choice" '+(!A.canDelta(m.stats,A.routeKeys,x.effect)?'disabled ':'')+'onclick="ShanlanLifeUI.act(&quot;routeChoice&quot;,{&quot;choice&quot;:'+i+'})">'+esc(x.label)+'<small>'+esc(effectText(x.effect,A.routeKeys,routeNames))+'</small></button>').join("")+
+         action("撤回旅程","withdraw"));
+     }else{
+       const r=A.ROUTES.find(x=>x.id===routeId)||A.ROUTES[0],v=A.VEHICLES.find(x=>x.id===vehicleId)||A.VEHICLES[0],gate=A.routeGate(l,r,v);
+       html+=card("開始一條精選路線",'<div class="life-form"><select aria-label="選擇路線" onchange="ShanlanLifeUI.route(this.value)">'+A.ROUTES.map(x=>opt(x.id,x.name,x.id===r.id)).join("")+'</select><select aria-label="交通方式" onchange="ShanlanLifeUI.vehicle(this.value)">'+A.VEHICLES.filter(x=>l.owned.includes(x.id)).map(x=>opt(x.id,x.name,x.id===v.id)).join("")+'</select></div>'+
+         '<p>'+esc(r.stops.join(" → "))+'</p><p class="life-small">'+r.days+' 個遊戲日 · '+r.scenes.length+' 個獨立情境 · 旅費預留 '+(r.deposit+v.deposit)+' · 首次獎勵 '+r.reward+' · 重複通關獎勵 25%</p>'+
+         (gate?'<div class="life-note">'+esc(gate)+'</div>':'')+action("出發多日旅行","startRoute",{id:r.id,vehicle:v.id},!!gate));
+       html+=card("路線圖鑑",A.ROUTES.map(x=>'<p class="life-small">'+(l.routeRecords[x.id]?.completed?"✓":"◯")+' '+esc(x.name)+'｜'+x.days+' 天｜'+(l.routeRecords[x.id]?.completed||0)+' 次認證</p>').join(""));
+     }
+   }else{
+     const recent=l.storyHistory.slice(-6).reverse();
+     html+=card("人生紀錄",'<p>打工 '+A.totalShifts(l)+' 班・不同精選路線 '+A.totalRoutes(l)+' / '+A.ROUTES.length+'・交通工具 '+l.owned.length+' / '+A.VEHICLES.length+'</p>'+A.VEHICLES.map(v=>'<p class="life-small">'+esc(v.name)+'：'+(l.vehicleRoutes[v.id]||0)+' 趟認證</p>').join(""));
+     html+=card("最近劇情選擇",recent.length?recent.map(h=>{const ch=A.CHAPTERS[h.chapter],s=ch.scenes[h.scene];return '<p class="life-small">'+esc(ch.title)+'・'+esc(s.choices[h.choice].label)+'</p>';}).join(""):"尚無紀錄");
+   }
+   return html+"</div>";
+ }
+ return {act:choose,tab(v){pane=v;note="";env.render();},route(v){routeId=v;env.render();},vehicle(v){vehicleId=v;env.render();},content};
+}
+root.ShanlanLifeUIFactory=init;
+// Original game's phase-2 integration. No core simulation is used in the separate preview.
+if(typeof GAME_DATA==="undefined"||typeof state==="undefined"||typeof render!=="function"||!root.ShanlanLongplay)return;
+if(root.__shanlanPhase2Installed)return;root.__shanlanPhase2Installed=true;
+let lifeState=null,lifeRef=null;
+function get(){if(lifeState!==state||lifeRef!==state.lifeV1){state.lifeV1=A.normalize(state.lifeV1);lifeState=state;lifeRef=state.lifeV1;}return lifeRef}
+function set(l,old){
+ state.lifeV1=l;lifeState=state;lifeRef=l;
+ if(l.chapter>old.chapter)addPlayerXp(30);
+ if(A.totalRoutes(l)>A.totalRoutes(old))addPlayerXp(25);
+ try{saveState()}catch(e){console.warn(e)}
+}
+const options={
+ moto:{id:"moto",name:"機車露營",icon:"🛵",fareMult:.78,staminaCost:6,sound:"bus",desc:"自有機車的遊戲移動"},
+ car:{id:"car",name:"汽車露營",icon:"🚗",fareMult:1.25,staminaCost:3,sound:"bus",desc:"汽車旅行模式"},
+ camper:{id:"camper",name:"露營車",icon:"🚐",fareMult:1.55,staminaCost:2,sound:"bus",desc:"露營車旅行模式"}
+};
+function syncVehicles(){
+ const l=get(),current=GAME_DATA.publicTransitOptions;
+ for(const v of A.VEHICLES.filter(v=>v.id!=="transit")){
+   const unlocked=l.owned.includes(v.id)&&state.level>=v.minLevel;
+   const i=current.findIndex(x=>x.id===v.id);
+   if(unlocked&&i<0)current.push({...options[v.id]});else if(!unlocked&&i>=0)current.splice(i,1);
+ }
+ if(Array.isArray(GAME_DATA.transports)&&!GAME_DATA.transports.some(t=>t.id==="camper"))GAME_DATA.transports.push({id:"camper",name:"露營車",reqLv:10,active:false,desc:"人生旅程解鎖的露營車交通模式"});
+ if(Array.isArray(GAME_DATA.transports))for(const t of GAME_DATA.transports){
+   const v=A.VEHICLES.find(v=>v.id===t.id);if(v&&v.id!=="transit")t.active=l.owned.includes(v.id)&&state.level>=v.minLevel;
+ }
+}
+const prevRender=render,prevStartTrip=startTrip,prevExpStart=root.ShanlanLongplay.start,prevReincarnate=doReincarnate;
+root.ShanlanLifeUI=init({get,set,render:()=>render(),block:()=>state.activeTrip?"原版露營進行中，先完成該趟旅行。":state.longplayV1?.active?"遠征企劃進行中，先完成該趟遠征。":""});
+const nav=document.getElementById("navTabs");
+if(nav&&!document.getElementById("shanlanLifeTab")){
+ const b=document.createElement("button");b.id="shanlanLifeTab";b.dataset.tab="life";b.textContent="🌿 人生旅程";
+ b.addEventListener("click",()=>{state.selectedTab="life";render()});nav.appendChild(b);
+}
+render=function(){
+ get();syncVehicles();const result=prevRender.apply(this,arguments);
+ if(state.selectedTab==="life"){const app=document.getElementById("app");if(app)app.innerHTML=root.ShanlanLifeUI.content();}
+ document.getElementById("shanlanLifeTab")?.classList.toggle("active",state.selectedTab==="life");return result;
+};
+startTrip=function(){if(get().route){alert("請先完成或撤回多日旅行。");return;}return prevStartTrip.apply(this,arguments)};
+doReincarnate=function(){if(get().route){alert("請先完成或撤回多日旅行。");return;}return prevReincarnate.apply(this,arguments)};
+root.ShanlanLongplay.start=function(){if(get().route){alert("請先完成或撤回多日旅行。");return;}return prevExpStart.apply(this,arguments)};
+render();
+})(typeof window!=="undefined"?window:globalThis);
+
+</script>
+
+<script>
+/* 山嵐手帳 V1.3.0 ─ 裝備工坊與露營料理；虛構品牌、價格、承載與技能數值。 */
+(function(root){
+"use strict";
+const VERSION="1.3.0",clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const SLOTS={tent:"帳篷",sleep:"睡眠裝備",bag:"背包／收納",stove:"爐具",cookware:"炊具",light:"照明",shelter:"天幕",table:"野營桌",chair:"野營椅"};
+const BRANDS=["山岬工作室","晨霧旅製","野徑選物","星野工房"];
+const STAT_NAMES={defense:"防護",warmth:"保暖",comfort:"舒適",cook:"炊事",light:"照明"};
+// ID, slot, name, weight g, packed volume L, price, tier, defense,warmth,comfort,cook,light,carry
+const ROWS=[
+["tent_base","tent","入門穹頂帳",2800,11,320,0,10,4,5,0,0,0],
+["tent_ul","tent","羽量雙人帳",1400,6,680,1,15,4,6,0,0,0],
+["tent_alpine","tent","四季抗風帳",2300,9,960,2,28,12,7,0,0,0],
+["tent_lodge","tent","景觀客廳帳",6800,29,1650,3,24,15,25,0,0,0],
+["sleep_base","sleep","入門睡墊睡袋組",1300,9,180,0,2,10,8,0,0,0],
+["sleep_ul","sleep","輕量睡眠組",800,5,490,1,2,16,10,0,0,0],
+["sleep_warm","sleep","寒地舒適睡眠組",1900,13,720,2,3,28,15,0,0,0],
+["sleep_lux","sleep","加厚氣墊寢具組",3500,23,1150,3,4,24,28,0,0,0],
+["bag_base","bag","城市旅行背包",1000,3,180,0,0,0,3,0,0,36],
+["bag_ul","bag","超輕量背包",650,2,420,1,0,0,4,0,0,42],
+["bag_exped","bag","遠征收納背包",1450,4,690,2,0,0,7,0,0,48],
+["bag_mod","bag","模組化車旅收納組",2200,6,990,3,0,0,10,0,0,32],
+["stove_base","stove","入門便攜爐",650,3,150,0,0,0,1,6,0,0],
+["stove_ul","stove","輕量炊事組",290,2,280,1,0,0,1,9,0,0],
+["stove_wind","stove","戶外進階炊事組",850,4,560,2,2,0,3,16,0,0],
+["stove_duo","stove","雙區料理模組",2400,12,980,3,0,0,6,24,0,0],
+["cook_base","cookware","入門鍋具組",550,3,130,0,0,0,1,6,0,0],
+["cook_coffee","cookware","手沖輕食組",600,3,380,1,0,0,5,12,0,0],
+["cook_cast","cookware","鑄鐵料理組",1500,6,520,2,0,0,3,20,0,0],
+["cook_master","cookware","職人炊事箱",2900,13,880,3,0,0,8,28,0,0],
+["light_base","light","入門營燈",180,1,90,0,0,0,2,0,8,0],
+["light_ul","light","輕量營燈",100,1,240,1,0,0,3,0,14,0],
+["light_vintage","light","復古暖光營燈",900,4,420,2,0,0,12,0,19,0],
+["light_set","light","氛圍照明組",1800,8,760,3,0,0,20,0,25,0],
+["shelter_base","shelter","小型遮蔭布",650,3,180,0,4,0,4,0,0,0],
+["shelter_ul","shelter","輕量天幕",440,2,420,1,7,0,5,0,0,0],
+["shelter_pro","shelter","大型黑膠天幕",2200,10,740,2,12,2,12,0,0,0],
+["shelter_hall","shelter","多人客廳天幕",4000,18,1180,3,16,3,19,0,0,0],
+["table_base","table","入門折疊桌",1000,5,180,0,0,0,6,3,0,0],
+["table_ul","table","輕量桌板",650,3,380,1,0,0,7,4,0,0],
+["table_wood","table","蛋捲木桌",3000,15,650,2,0,0,16,5,0,0],
+["table_chef","table","雙層炊事工作桌",4200,24,980,3,0,0,18,12,0,0],
+["chair_base","chair","輕便折疊椅",950,6,150,0,0,0,8,0,0,0],
+["chair_ul","chair","羽量月亮椅",550,3,320,1,0,0,10,0,0,0],
+["chair_lounge","chair","高背放鬆椅",2400,11,580,2,0,0,21,0,0,0],
+["chair_lux","chair","寬面休閒椅",3400,20,860,3,0,0,30,0,0,0]
+];
+const ITEMS=ROWS.map(([id,slot,name,g,l,price,tier,defense,warmth,comfort,cook,light,carry],i)=>({id,slot,name,g,l,price,tier,brand:BRANDS[(i+Math.floor(i/4))%4],stats:{defense,warmth,comfort,cook,light},carry,reqXp:[0,12,30,60][tier]}));
+const byId=Object.fromEntries(ITEMS.map(i=>[i.id,i]));
+const START=["tent_base","sleep_base","bag_base","stove_base","cook_base","light_base"];
+const VEHICLES={transit:{name:"大眾運輸",kg:12,l:42},moto:{name:"機車",kg:23,l:68},car:{name:"汽車",kg:52,l:180},camper:{name:"露營車",kg:90,l:290}};
+const LEGACY={tent_basic:"tent_base",tent_ul:"tent_ul",tent_alpine:"tent_alpine",lantern_vintage:"light_vintage",drip_set:"cook_coffee",skillet_cast:"cook_cast",tarp_pro:"shelter_pro"};
+const ING=[
+["rice","米飯",20],["egg","雞蛋",22],["noodle","麵食",25],["beans","咖啡豆",38],["mushroom","香菇",35],["greens","山菜",30],["meat","肉片",48],["tea","茶葉",30],["tofu","豆腐",28],["ginger","薑",20],["fruit","水果",32],["seaweed","海藻",35],["sweetpotato","地瓜",25],["corn","玉米",28],["sauce","風味調味包",18],["chicken","雞肉",50]
+].map(([id,name,price])=>({id,name,price}));
+const ingBy=Object.fromEntries(ING.map(i=>[i.id,i]));
+const MARKETS=[
+{id:"north",name:"北部生活補給",stock:["rice","egg","noodle","beans","tofu","sauce","chicken"]},
+{id:"central",name:"中部山林市集",stock:["rice","mushroom","greens","tea","ginger","chicken","sweetpotato"]},
+{id:"south",name:"南部田園食材區",stock:["meat","greens","tofu","fruit","corn","rice","sauce"]},
+{id:"east",name:"東部旅人市場",stock:["egg","rice","fruit","sweetpotato","mushroom","tea","chicken"]},
+{id:"island",name:"離島風味補給",stock:["seaweed","noodle","egg","fruit","beans","sauce","meat"]}
+];
+// recipe, required XP, ingredients, energy, mood, stamina, weight, volume
+const RECIPES=[
+["egg_noodle","暖心蛋麵",0,{noodle:1,egg:1},18,5,16,400,.7],
+["camp_rice","日常豆腐丼",0,{rice:1,tofu:1},20,5,18,450,.8],
+["drip","晨霧手沖",0,{beans:1},9,15,8,220,.4],
+["fruit_tea","果香營區茶",0,{fruit:1,tea:1},12,12,10,260,.5],
+["mushroom_rice","山林香菇飯",8,{rice:1,mushroom:1,greens:1},25,9,23,500,1],
+["camp_omelet","露營鮮蔬蛋",8,{egg:1,greens:1},21,9,18,350,.7],
+["island_noodle","海島風味麵",8,{noodle:1,seaweed:1,sauce:1},23,12,22,420,.8],
+["gold_corn","金黃玉米飯",8,{rice:1,corn:1},23,9,21,460,.8],
+["ginger_chicken","山野薑香雞湯",20,{chicken:1,ginger:1,mushroom:1},32,12,29,600,1.2],
+["meat_toast","職人肉香輕食",20,{meat:1,sauce:1,greens:1},28,14,26,470,.9],
+["sweetpotato_tea","地瓜與山茶組",20,{sweetpotato:1,tea:1},23,16,22,440,.8],
+["sea_rice","海風三色飯",20,{seaweed:1,rice:1,egg:1},29,14,27,490,1],
+["chef_hotpot","山嵐職人鍋",40,{chicken:1,tofu:1,greens:1,mushroom:1},41,19,35,750,1.5],
+["forest_plate","森野鑄鐵拼盤",40,{meat:1,corn:1,greens:1,sauce:1},37,21,32,650,1.2],
+["sunrise_cafe","日出咖啡餐",40,{beans:1,egg:1,fruit:1},30,25,28,570,1.1],
+["island_feast","海島風味分享餐",40,{meat:1,seaweed:1,rice:1,fruit:1},39,23,34,720,1.4]
+].map(([id,name,reqXp,req,energy,mood,stamina,g,l])=>({id,name,reqXp,req,energy,mood,stamina,g,l}));
+const recipeBy=Object.fromEntries(RECIPES.map(r=>[r.id,r]));
+const num=(x,a=0,b=1e9)=>Number.isFinite(x)?clamp(Math.floor(x),a,b):a;
+function fresh(){return {schema:1,inventory:Object.fromEntries(START.map(id=>[id,100])),equipped:Object.fromEntries(START.map(id=>[byId[id].slot,id])),ingredients:{rice:2,egg:2,noodle:2,beans:1,tofu:1,fruit:1,tea:1},meals:{},packed:{},gearXp:0,cookXp:0,recipeBook:{},tripCount:0,repairs:0,sales:0,legacyImported:{},travel:null,vehicle:"transit",last:""};}
+function normalize(input){
+ const g=fresh();if(!input||input.schema!==1||typeof input!=="object")return g;
+ g.inventory={};for(const i of ITEMS)if(Object.hasOwn(input.inventory||{},i.id)&&Number.isFinite(input.inventory[i.id]))g.inventory[i.id]=num(input.inventory[i.id],0,100);
+ g.equipped={};for(const [slot,id] of Object.entries(input.equipped||{}))if(byId[id]?.slot===slot&&Object.hasOwn(g.inventory,id))g.equipped[slot]=id;
+ for(const k of ["ingredients","meals","packed","recipeBook"]){g[k]={};const pool=k==="ingredients"?ING:RECIPES;
+  for(const x of pool){const n=num(input[k]?.[x.id],0,k==="recipeBook"?10000:99);if(n)g[k][x.id]=n;}}
+ let left=6;for(const r of RECIPES){if(g.packed[r.id]){g.packed[r.id]=Math.min(left,g.meals[r.id]||0,g.packed[r.id]);left-=g.packed[r.id];if(!g.packed[r.id])delete g.packed[r.id];}}
+ for(const k of ["gearXp","cookXp","tripCount","repairs","sales"])g[k]=num(input[k]);g.vehicle=VEHICLES[input.vehicle]?input.vehicle:"transit";g.last=typeof input.last==="string"?input.last.slice(0,240):"";
+ for(const k of Object.keys(LEGACY))if(input.legacyImported?.[k])g.legacyImported[k]=true;
+ const t=input.travel;if(t&&["core","exp","life"].includes(t.type)&&VEHICLES[t.vehicle]&&Array.isArray(t.items)){
+  const items=[...new Set(t.items)].filter(id=>Object.hasOwn(g.inventory,id));
+  g.travel={type:t.type,vehicle:t.vehicle,items,effort:num(t.effort,1,12),lastMealStep:Number.isInteger(t.lastMealStep)?t.lastMealStep:-1};
+ }
+ return g;
+}
+function migrated(g,legacy){g=normalize(g);for(const id of legacy||[]){let mapped=LEGACY[id];if(mapped&&!g.legacyImported[id]){g.legacyImported[id]=true;if(!Object.hasOwn(g.inventory,mapped))g.inventory[mapped]=100;}}return g;}
+function loadout(g,vehicle=g.vehicle){const v=VEHICLES[vehicle]||VEHICLES.transit,scores={defense:0,warmth:0,comfort:0,cook:0,light:0};
+ let grams=0,litres=0,carry=0,missing=[],items=[];
+ for(const slot of Object.keys(SLOTS)){const id=g.equipped[slot],i=byId[id];if(!i||!Object.hasOwn(g.inventory,id))continue;const condition=g.inventory[id];items.push(id);grams+=i.g;litres+=i.l;for(const k of Object.keys(scores))scores[k]+=Math.round(i.stats[k]*condition/100);
+  if(slot==="bag"&&condition>0)carry=i.carry;}
+ for(const r of RECIPES){let q=g.packed[r.id]||0;grams+=r.g*q;litres+=r.l*q;}
+ for(const slot of ["tent","sleep","bag"]){if(!g.equipped[slot]||!(g.inventory[g.equipped[slot]]>0))missing.push(SLOTS[slot]);}
+ const limitL=vehicle==="transit"?Math.min(v.l,carry||v.l):v.l,kg=grams/1000;
+ const ratio=Math.max(kg/v.kg,litres/limitL),ok=!missing.length&&ratio<=1.0000001;
+ const energy=clamp(Math.round((.65-ratio)*12),-5,8);
+ const safety=clamp(Math.round((scores.defense+scores.warmth-18)/3),-6,12);
+ const mood=clamp(Math.round((scores.comfort+scores.light-20)/5),-3,13);
+ const cook=clamp(Math.round((scores.cook-12)/5),-2,10);
+ return{items,kg,litres:Math.round(litres*100)/100,limitKg:v.kg,limitL,ratio,ok,missing,scores,effects:{energy,safety,mood,cook},
+  styles:{UL:Math.max(0,Math.round((1-ratio)*60)),Glamping:scores.comfort+scores.light,Bushcraft:scores.defense+scores.warmth,Chef:scores.cook}};
+}
+function gate(g,v){const p=loadout(g,v);return p.missing.length?"缺少可用必要裝備："+p.missing.join("、"):!p.ok?"超出 "+(VEHICLES[v]?.name||"交通方式")+" 的遊戲重量／收納上限":"";}
+const own=(g,id)=>Object.hasOwn(g.inventory,id);
+function repairCost(g,id){const i=byId[id];if(!i||!own(g,id))return 0;return Math.ceil(i.price*(100-g.inventory[id])*.32/100);}
+const sellPrice=(g,id)=>own(g,id)?Math.floor(byId[id].price*.42*g.inventory[id]/100):0;
+const gearPrice=(id,used)=>Math.ceil(byId[id].price*(used?.65:1));
+function act(input,action,fund,availableVehicles=["transit"]){
+ const g=normalize(input),a=action||{},i=byId[a.id],r=recipeBy[a.id],v=a.vehicle,oldFund=num(fund);let f=oldFund,effect=null;
+ const bad=reason=>({ok:false,reason});
+ if(g.travel&&!["eatTravel"].includes(a.type))return bad("行程進行中，配裝、交易及料理研發需返家後進行。");
+ if(a.type==="vehicle"){if(!VEHICLES[v]||!availableVehicles.includes(v))return bad("尚未取得此交通工具");g.vehicle=v;}
+ else if(a.type==="buy"){if(!i||own(g,i.id))return bad("已擁有或無效裝備");if(g.gearXp<i.reqXp)return bad("工坊熟練度不足");const price=gearPrice(i.id,!!a.used);if(f<price)return bad("旅人基金不足");f-=price;g.inventory[i.id]=a.used?70:100;g.last="購入 "+i.name+"（"+(a.used?"二手":"新品")+"）。";}
+ else if(a.type==="equip"){if(!i||!own(g,i.id)||g.inventory[i.id]<=0)return bad("裝備不可用");g.equipped[i.slot]=i.id;g.last="已裝備 "+i.name;}
+ else if(a.type==="unequip"){if(!SLOTS[a.slot])return bad("無效裝備欄位");delete g.equipped[a.slot];}
+ else if(a.type==="repair"){if(!i||!own(g,i.id))return bad("找不到裝備");const n=repairCost(g,i.id);if(!n)return bad("耐久已滿");if(f<n)return bad("旅人基金不足");f-=n;g.inventory[i.id]=100;g.repairs++;g.last="完成維修 "+i.name+"（"+n+" 基金）。";}
+ else if(a.type==="sell"){if(!i||!own(g,i.id))return bad("無效裝備");if(g.equipped[i.slot]===i.id)return bad("出售前先卸下裝備");const n=sellPrice(g,i.id);delete g.inventory[i.id];f+=n;g.sales++;g.last="出售 "+i.name+"，取得 "+n+" 基金。";}
+ else if(a.type==="ingredient"){const market=MARKETS.find(x=>x.id===a.market),item=ingBy[a.id];if(!market||!item||!market.stock.includes(a.id))return bad("此市場未販售");if((g.ingredients[a.id]||0)>=99||f<item.price)return bad("庫存上限或基金不足");f-=item.price;g.ingredients[a.id]=(g.ingredients[a.id]||0)+1;g.last="購入 "+item.name;}
+ else if(a.type==="cook"){
+   if(!r||g.cookXp<r.reqXp)return bad("食譜研發經驗不足");
+   if(!["stove","cookware"].every(s=>g.equipped[s]&&g.inventory[g.equipped[s]]>0))return bad("需配裝可用的爐具和炊具");
+   if(!Object.entries(r.req).every(([id,q])=>(g.ingredients[id]||0)>=q)|| (g.meals[r.id]||0)>=99)return bad("食材不足或庫存滿");
+   for(const [id,q] of Object.entries(r.req))g.ingredients[id]-=q;g.meals[r.id]=(g.meals[r.id]||0)+1;g.recipeBook[r.id]=(g.recipeBook[r.id]||0)+1;
+   // 首次研發加成較多；反覆料理每次仍消耗食材和炊具耐久。
+   g.cookXp+=g.recipeBook[r.id]===1?5:2;
+   for(const slot of ["stove","cookware"]){const id=g.equipped[slot];g.inventory[id]=Math.max(0,g.inventory[id]-1);}
+   g.last="完成 "+r.name+"，已收入食譜手帳。";
+ }else if(a.type==="pack"){if(!r||(g.meals[r.id]||0)<=(g.packed[r.id]||0)||Object.values(g.packed).reduce((s,q)=>s+q,0)>=6)return bad("成品不足或便當已達六份");g.packed[r.id]=(g.packed[r.id]||0)+1;}
+ else if(a.type==="unpack"){if(!r||!(g.packed[r.id]>0))return bad("尚未裝入便當");g.packed[r.id]--;}
+ else if(a.type==="eatHome"||a.type==="eatTravel"){
+   if(!r)return bad("食譜無效");const travel=a.type==="eatTravel";
+   if(travel){if(!g.travel||!(g.packed[r.id]>0)||!(g.meals[r.id]>0))return bad("旅程中沒有該便當");if(!Number.isInteger(a.step)||g.travel.lastMealStep===a.step)return bad("每個旅程時段僅能使用一份便當");g.travel.lastMealStep=a.step;g.packed[r.id]--;}
+   else if((g.meals[r.id]||0)<=(g.packed[r.id]||0))return bad("成品已裝入便當或不足");
+   g.meals[r.id]--;const bonus=loadout(g).effects.cook;
+   effect={energy:Math.max(1,r.energy+bonus),mood:r.mood,stamina:Math.max(1,r.stamina+bonus)};g.last="享用了 "+r.name+"。";
+ }else return bad("未知操作");
+ return{ok:true,state:g,fund:f,effect,cost:oldFund-f};
+}
+function begin(input,type,vehicle,effort=1){
+ const g=normalize(input);if(g.travel)return {ok:false,reason:"已有配裝中的行程"};
+ const why=gate(g,vehicle);if(why)return {ok:false,reason:why};if(!["core","exp","life"].includes(type))return{ok:false,reason:"行程類型無效"};
+ const p=loadout(g,vehicle);g.travel={type,vehicle,items:p.items.slice(),effort:num(effort,1,12),lastMealStep:-1};return{ok:true,state:g,pack:p};
+}
+function finish(input,type,completed){
+ const g=normalize(input),t=g.travel;if(!t||t.type!==type)return g;
+ for(const id of t.items){let base=1+Math.ceil(t.effort/2);if(["tent","shelter","stove","cookware"].includes(byId[id].slot))base++;g.inventory[id]=Math.max(0,g.inventory[id]-base);}
+ g.gearXp+=completed?6+Math.min(t.effort,6):2;g.tripCount+=completed?1:0;g.travel=null;g.last=completed?"完成旅行，已記錄裝備耗損與工坊經驗。":"行程撤回，已記錄裝備耗損。";return g;
+}
+function adjustStart(stats,type,e){
+ const out={...stats};
+ if(type==="life"){out.energy=clamp(out.energy+e.energy,0,100);out.safety=clamp(out.safety+e.safety,0,100);out.memory=clamp(out.memory+Math.max(0,Math.floor(e.mood/3)),0,100);}
+ else if(type==="exp"){out.stamina=clamp(out.stamina+e.energy,0,100);out.safety=clamp(out.safety+e.safety,0,100);out.mood=clamp(out.mood+e.mood,0,100);}
+ return out;
+}
+const API={VERSION,SLOTS,BRANDS,STATS:STAT_NAMES,ITEMS,byId,START,VEHICLES,ING,ingBy,MARKETS,RECIPES,recipeBy,LEGACY,fresh,normalize,migrated,loadout,gate,gearPrice,repairCost,sellPrice,act,begin,finish,adjustStart};
+if(typeof module!=="undefined"&&module.exports){module.exports=API;return;}root.ShanlanGearEngine=API;
+})(typeof window!=="undefined"?window:globalThis);
+
+</script>
+<script>
+(function(root){
+"use strict";
+const G=root.ShanlanGearEngine,L=root.ShanlanLifeEngine,E=root.ShanlanLongplayEngine;if(!G||!L||!E)return;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=x=>Number(x).toFixed(2).replace(/\.?0+$/,"");
+const CSS='<style>.gear-card{background:#fffdf8;color:#26362d;border:1px solid #ddd6c7;border-radius:13px;padding:13px;margin:0 0 10px}.gear-card h2{font-size:1.08rem;color:#315b48;margin:0 0 8px}.gear-small{font-size:.82rem;color:#69746c}.gear-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.gear-card select{padding:8px;min-height:42px;background:#fff;color:#264234;border:1px solid #d9d6ca;border-radius:8px;font:inherit;width:100%}.gear-actions{display:flex;flex-wrap:wrap;gap:6px}.gear-btn{min-height:42px;padding:7px 10px;background:#315b48;color:#fff;border:1px solid #315b48;border-radius:9px;cursor:pointer;font-size:.86rem;font-weight:650}.gear-btn:disabled{opacity:.43;cursor:not-allowed}.gear-btn.alt{background:#fff;color:#315b48}.gear-note{background:#eaf1e8;padding:9px;border-radius:9px;margin-top:8px}.gear-meter{height:8px;background:#e4e0d7;border-radius:20px;overflow:hidden}.gear-meter div{height:100%;background:#588b6e}.gear-tag{display:inline-block;margin:3px 4px 3px 0;padding:3px 7px;border-radius:8px;background:#e6efe9;color:#315b48;font-size:.78rem}.gear-item{background:#fff;border:1px solid #e3ddd1;border-radius:9px;padding:10px;margin:7px 0}.gear-item h3{margin:0;font-size:1rem}@media(max-width:400px){.gear-grid{grid-template-columns:1fr}.gear-btn{flex:1}}</style>';
+function createUI(env){
+ let pane="pack",slot="all",market="north",note="";
+ const card=(title,body)=>'<section class="gear-card"><h2>'+esc(title)+'</h2>'+body+'</section>';
+ const opt=(value,label,selected)=>'<option value="'+esc(value)+'" '+(selected?"selected":"")+'>'+esc(label)+'</option>';
+ const action=(label,cmd,off=false,alt=false)=>'<button class="gear-btn '+(alt?"alt":"")+'" '+(off?"disabled ":"")+'onclick="ShanlanGearUI.act('+esc(JSON.stringify(cmd))+')">'+esc(label)+'</button>';
+ const tags=i=>Object.entries(i.stats).filter(([k,v])=>v).map(([k,v])=>'<span class="gear-tag">'+G.STATS[k]+' +'+v+'</span>').join("");
+ const costTag=i=>'<p class="gear-small">'+esc(i.brand)+' · T'+(i.tier+1)+' · '+fmt(i.g/1000)+' kg / '+fmt(i.l)+' L</p>';
+ function act(cmd){
+  const life=env.getLife(),g=env.getGear(),ctx=env.active();
+  if(ctx&&cmd.type!=="eatTravel"){note="旅程進行中，請先完成或撤回。";env.render();return;}
+  if(cmd.type==="eatTravel"){if(!ctx){note="沒有行程";env.render();return;}cmd={...cmd,step:ctx.step};}
+  if(cmd.type==="sell"&&!confirm("確定出售此裝備？"))return;
+  const result=G.act(g,cmd,life.stats.fund,life.owned);
+  if(!result.ok){note=result.reason;env.render();return;}
+  life.stats.fund=result.fund;env.setGear(result.state);env.setLife(life);
+  if(result.effect)env.meal(result.effect,cmd.type,ctx);
+  note="";env.render();
+ }
+ function content(){
+  const g=env.getGear(),life=env.getLife(),ctx=env.active(),v=g.travel?.vehicle||g.vehicle,p=G.loadout(g,v),busy=!!ctx,owned=Object.keys(g.inventory).length;
+  let html=CSS+card("🧰 裝備與露營生活",'<p class="gear-small">旅人基金 '+life.stats.fund+' · 工坊經驗 '+g.gearXp+' · 料理經驗 '+g.cookXp+' · 裝備 '+owned+' / '+G.ITEMS.length+'</p><div class="gear-note">'+esc(note||g.last||"配置自己的裝備，讓旅行中的選擇更有特色。")+'</div><p class="gear-small">遊戲中的品牌、容量、價格與效果為虛構平衡，不是實際裝載或戶外安全建議。</p>');
+  const tabs=[["pack","配裝"],["shop","裝備商店"],["food","料理研發"],["records","工坊手帳"]];
+  html+='<div class="gear-actions" style="margin-bottom:10px">'+tabs.map(([k,n])=>'<button class="gear-btn '+(pane===k?"":"alt")+'" onclick="ShanlanGearUI.tab(&quot;'+k+'&quot;)">'+n+'</button>').join("")+'</div>';
+  if(busy)html+=card("旅程中",'<p class="gear-small">裝備配裝已鎖定，離開行程後才能交易與研發。可使用已裝入便當的成品，每個階段一次。</p>'+G.RECIPES.filter(r=>g.packed[r.id]>0).map(r=>action("享用 "+r.name+" ×"+g.packed[r.id],{type:"eatTravel",id:r.id},!g.travel||g.travel.lastMealStep===ctx.step)).join(" "));
+  if(pane==="pack"){
+   html+=card("行前收納檢查",'<label class="gear-small">遠征企劃預設交通（原版與精選路線以實際選擇為準）<select onchange="ShanlanGearUI.act({&quot;type&quot;:&quot;vehicle&quot;,&quot;vehicle&quot;:this.value})" '+(busy?"disabled":"")+'>'+Object.entries(G.VEHICLES).filter(([id])=>life.owned.includes(id)).map(([id,x])=>opt(id,x.name,id===v)).join("")+'</select></label>'+
+      '<p>重量 <strong>'+fmt(p.kg)+'</strong> / '+p.limitKg+' kg</p><div class="gear-meter"><div style="width:'+Math.min(100,p.kg/p.limitKg*100)+'%;background:'+(p.kg>p.limitKg?"#bf654c":"#588b6e")+'"></div></div><p>收納 <strong>'+fmt(p.litres)+'</strong> / '+p.limitL+' L</p><div class="gear-meter"><div style="width:'+Math.min(100,p.litres/p.limitL*100)+'%;background:'+(p.litres>p.limitL?"#bf654c":"#588b6e")+'"></div></div>'+
+      '<p class="gear-note">'+esc(G.gate(g,v)||"符合此交通方式遊戲承載限制。")+'</p><div>'+Object.entries(p.scores).map(([k,n])=>'<span class="gear-tag">'+G.STATS[k]+' '+n+'</span>').join("")+'</div><div>'+Object.entries(p.effects).map(([k,n])=>'<span class="gear-tag">'+({energy:"出發體力",safety:"防護效果",mood:"氛圍",cook:"料理加成"}[k])+' '+(n>0?"+":"")+n+'</span>').join("")+'</div>');
+   html+=card("實際攜帶",Object.entries(G.SLOTS).map(([k,n])=>{const id=g.equipped[k],i=G.byId[id];const inv=G.ITEMS.filter(x=>x.slot===k&&Object.hasOwn(g.inventory,x.id));
+    return '<div class="gear-item"><h3>'+n+'：'+esc(i?i.name:"未裝備")+'</h3>'+(i?'<p class="gear-small">耐久 '+g.inventory[id]+'% · '+fmt(i.g/1000)+' kg · '+i.l+' L</p>':'')+
+    '<div class="gear-actions">'+inv.filter(x=>x.id!==id).map(x=>action("換裝 "+x.name,{type:"equip",id:x.id},busy||g.inventory[x.id]<=0,true)).join("")+(id?action("卸下",{type:"unequip",slot:k},busy,true):"")+'</div></div>';
+   }).join(""));
+  }else if(pane==="shop"){
+   html+=card("按裝備分類",'<select aria-label="裝備分類" onchange="ShanlanGearUI.filter(this.value)">'+opt("all","全部裝備",slot==="all")+Object.entries(G.SLOTS).map(([id,n])=>opt(id,n,id===slot)).join("")+'</select><p class="gear-small">新品耐久 100%；二手購價 65%、耐久 70%；出售價受耐久影響，避免買賣無限獲利。</p>');
+   html+=G.ITEMS.filter(i=>slot==="all"||i.slot===slot).map(i=>{const o=Object.hasOwn(g.inventory,i.id),eq=g.equipped[i.slot]===i.id,repair=G.repairCost(g,i.id);
+     return card(i.name,costTag(i)+tags(i)+'<p class="gear-small">'+(o?"已擁有｜耐久 "+g.inventory[i.id]+"%"+(eq?"｜使用中":""):"工坊經驗需 "+i.reqXp)+'</p><div class="gear-actions">'+
+       (o?action("配裝",{type:"equip",id:i.id},busy||eq||g.inventory[i.id]<=0)+action("維修 "+repair,{type:"repair",id:i.id},busy||!repair||life.stats.fund<repair,true)+action("出售 "+G.sellPrice(g,i.id),{type:"sell",id:i.id},busy||eq,true):
+       action("新品 "+G.gearPrice(i.id,false),{type:"buy",id:i.id},busy||g.gearXp<i.reqXp||life.stats.fund<G.gearPrice(i.id,false))+action("二手 "+G.gearPrice(i.id,true),{type:"buy",id:i.id,used:true},busy||g.gearXp<i.reqXp||life.stats.fund<G.gearPrice(i.id,true),true))+'</div>');
+   }).join("");
+  }else if(pane==="food"){
+   const m=G.MARKETS.find(x=>x.id===market)||G.MARKETS[0];
+   html+=card("食材補給",'<select aria-label="區域補給" onchange="ShanlanGearUI.market(this.value)">'+G.MARKETS.map(x=>opt(x.id,x.name,x.id===m.id)).join("")+'</select><div class="gear-actions" style="margin-top:8px">'+m.stock.map(id=>{const i=G.ingBy[id];return action(i.name+" $"+i.price+" ["+(g.ingredients[id]||0)+"]",{type:"ingredient",id,market:m.id},busy||life.stats.fund<i.price,true)}).join("")+'</div>');
+   html+=card("料理研發",'<p class="gear-small">料理會消耗食材及爐具／炊具耐久。首次完成可累積較多料理經驗，解鎖進階食譜。便當可裝入最多六份，重量與體積會計入配裝。</p>'+G.RECIPES.map(r=>{const unlocked=g.cookXp>=r.reqXp,ingredients=Object.entries(r.req).map(([id,qty])=>G.ingBy[id].name+" "+(g.ingredients[id]||0)+"/"+qty).join(" · "),n=g.meals[r.id]||0,q=g.packed[r.id]||0;
+     return '<div class="gear-item"><h3>'+esc(r.name)+'</h3><p class="gear-small">需料理經驗 '+r.reqXp+' · '+esc(ingredients)+'</p><p class="gear-small">成品 '+n+'（已裝入 '+q+'）· 體力 +'+r.stamina+'／心情 +'+r.mood+' · '+fmt(r.g/1000)+'kg / '+r.l+'L</p><div class="gear-actions">'+
+       action("製作",{type:"cook",id:r.id},busy||!unlocked||!Object.entries(r.req).every(([id,q])=>(g.ingredients[id]||0)>=q))+
+       action("裝入便當",{type:"pack",id:r.id},busy||n<=q,true)+action("取出",{type:"unpack",id:r.id},busy||!q,true)+action("在家享用",{type:"eatHome",id:r.id},busy||n<=q,true)+'</div></div>';
+   }).join(""));
+  }else{
+   html+=card("四種露營風格",Object.entries(p.styles).map(([k,n])=>'<p>'+({UL:"UL 輕量化",Glamping:"風格美學",Bushcraft:"山林防護",Chef:"料理職人"}[k])+'：'+n+'</p>').join("")+'<p class="gear-small">分數依實際配裝及耐久計算；不需要選定單一流派。</p>');
+   html+=card("工坊及料理紀錄",'<p>認證旅行 '+g.tripCount+' · 維修 '+g.repairs+' · 二手出售 '+g.sales+' · 研發 '+Object.keys(g.recipeBook).length+' / '+G.RECIPES.length+'</p>'+G.RECIPES.map(r=>'<p class="gear-small">'+(g.recipeBook[r.id]?"✓":"◯")+' '+esc(r.name)+'　製作 '+(g.recipeBook[r.id]||0)+' 次</p>').join(""));
+  }return html;
+ }
+ return{act,content,tab(v){pane=v;note="";env.render()},filter(v){slot=v;env.render()},market(v){market=v;env.render()}};
+}
+root.ShanlanGearUIFactory=createUI;
+// Shared route integration works for original adapters and independent preview.
+function connect(env){
+ const previous=L.evolve;
+ L.evolve=function(input,a){
+  const g=env.getGear();
+  if(a?.type==="startRoute"){
+   const r=L.ROUTES.find(x=>x.id===a.id);if(!r)return previous(input,a);
+   const trial=G.begin(g,"life",a.vehicle,r.days);if(!trial.ok)return trial;
+   const result=previous(input,a);
+   if(result.ok&&result.state.route){result.state.route.stats=G.adjustStart(result.state.route.stats,"life",trial.pack.effects);env.setGear(trial.state);}
+   return result;
+  }
+  const before=input?.route,result=previous(input,a);
+  if(result.ok&&before&&!result.state.route){const old=input.routeRecords?.[before.id]?.completed||0,now=result.state.routeRecords?.[before.id]?.completed||0;env.setGear(G.finish(g,"life",now>old));}
+  return result;
+ };
+ return{
+  preExp(m){const g=env.getGear(),life=env.getLife(),v=m?.modifiers?.island?"transit":life.owned.includes(g.vehicle)?g.vehicle:"transit";return G.begin(g,"exp",v,(m?.tier||0)+1);},
+  postExp(trial,m){if(!trial.ok||!m)return;m.stats=G.adjustStart(m.stats,"exp",trial.pack.effects);env.setGear(trial.state);},
+  finishExp(completed){env.setGear(G.finish(env.getGear(),"exp",completed));}
+ };
+}
+root.ShanlanGearConnect=connect;
+if(typeof GAME_DATA==="undefined"||typeof state==="undefined"||typeof render!=="function"||!root.ShanlanLifeUI||!root.ShanlanLongplay)return;
+if(root.__shanlanPhase3Installed)return;root.__shanlanPhase3Installed=true;
+function active(){if(state.activeTrip)return{kind:"core",step:state.activeTrip.slotIdx};if(state.longplayV1?.active)return{kind:"exp",step:state.longplayV1.active.step};if(state.lifeV1?.route)return{kind:"life",step:state.lifeV1.route.step};return null;}
+let seenState=null,seenGear=null;
+function getGear(){
+ if(seenState!==state||seenGear!==state.gearV1){state.gearV1=G.normalize(state.gearV1);seenState=state;seenGear=state.gearV1;}
+ if((state.gearOwned||[]).some(id=>G.LEGACY[id]&&!seenGear.legacyImported[id])){state.gearV1=G.migrated(seenGear,state.gearOwned);seenGear=state.gearV1;}
+ // Recover from import of an old or abandoned trip: never retain a loadout lock without matching trip.
+ if(seenGear.travel&&active()?.kind!==seenGear.travel.type){seenGear.travel=null;}
+ if(!getLife().owned.includes(seenGear.vehicle))seenGear.vehicle="transit";
+ return seenGear;
+}
+function setGear(g){state.gearV1=g;seenState=state;seenGear=g;}
+function getLife(){if(!state.lifeV1)state.lifeV1=L.fresh();return state.lifeV1}
+function setLife(l){state.lifeV1=l}
+function meal(effect,type,ctx){
+ if(type==="eatHome"){const l=getLife();l.stats.energy=clamp(l.stats.energy+effect.energy,0,100);l.stats.mood=clamp(l.stats.mood+effect.mood,0,100);state.stamina=clamp(state.stamina+effect.stamina,0,100);state.mood=clamp(state.mood+effect.mood,0,100);}
+ else if(ctx.kind==="core"){state.stamina=clamp(state.stamina+effect.stamina,0,100);state.mood=clamp(state.mood+effect.mood,0,100);}
+ else if(ctx.kind==="exp"){const s=state.longplayV1.active.stats;s.stamina=clamp(s.stamina+effect.stamina,0,100);s.mood=clamp(s.mood+effect.mood,0,100);}
+ else {const s=getLife().route.stats;s.energy=clamp(s.energy+effect.energy,0,100);s.memory=clamp(s.memory+Math.floor(effect.mood/6),0,100);}
+}
+const bridge=connect({getGear,setGear,getLife}),prev={render,startTrip,doCampPractice,cookRecipe,takePolaroid,finishTrip,expStart:root.ShanlanLongplay.start,expChoose:root.ShanlanLongplay.choose,expWithdraw:root.ShanlanLongplay.withdraw};
+root.ShanlanGearUI=createUI({getGear,setGear,getLife,setLife,active,meal,render:()=>render()});
+const nav=document.getElementById("navTabs");if(nav&&!document.getElementById("shanlanGearTab")){
+ const b=document.createElement("button");b.id="shanlanGearTab";b.dataset.tab="gear";b.textContent="🧰 裝備工坊";b.addEventListener("click",()=>{state.selectedTab="gear";render()});nav.appendChild(b);
+}
+render=function(){getGear();const result=prev.render.apply(this,arguments);if(state.selectedTab==="gear"){const app=document.getElementById("app");if(app)app.innerHTML=root.ShanlanGearUI.content();}
+ document.getElementById("shanlanGearTab")?.classList.toggle("active",state.selectedTab==="gear");try{saveState()}catch(e){}return result;};
+function currentVehicle(){return getGear().travel?.vehicle||(G.VEHICLES[state.selectedTransit]?state.selectedTransit:"transit")}
+startTrip=function(){
+ if(active())return prev.startTrip.apply(this,arguments);
+ const trial=G.begin(getGear(),"core",currentVehicle(),2);if(!trial.ok){alert(trial.reason);return;}
+ const result=prev.startTrip.apply(this,arguments);if(state.activeTrip){setGear(trial.state);state.stamina=clamp(state.stamina+trial.pack.effects.energy,5,100);state.mood=clamp(state.mood+trial.pack.effects.mood,0,100);try{saveState()}catch(e){}}
+ return result;
+};
+doCampPractice=function(){const before=state.gold,trip=state.activeTrip,result=prev.doCampPractice.apply(this,arguments);
+ if(trip&&state.gold>before){const effects=G.loadout(getGear(),currentVehicle()).effects;
+  if(["rain","fog","cold"].includes(trip.weatherId)&&effects.safety>0)state.stamina=clamp(state.stamina+Math.min(5,Math.floor(effects.safety/2)),0,100);
+  render();}return result;};
+cookRecipe=function(){const before=state.gold,result=prev.cookRecipe.apply(this,arguments);if(state.activeTrip&&state.gold>before){let n=Math.max(0,G.loadout(getGear(),currentVehicle()).effects.cook);state.stamina=clamp(state.stamina+n,0,100);render();}return result;};
+takePolaroid=function(){const n=state.photos?.length||0,result=prev.takePolaroid.apply(this,arguments);if(state.photos?.length>n){if(G.loadout(getGear(),currentVehicle()).scores.comfort+G.loadout(getGear(),currentVehicle()).scores.light>=40)state.photos[0].stars=clamp(state.photos[0].stars+1,1,5);render();}return result;};
+finishTrip=function(){const existed=!!state.activeTrip,g=G.normalize(getGear()),result=prev.finishTrip.apply(this,arguments);if(existed&&!state.activeTrip){setGear(G.finish(g,"core",true));render();}return result;};
+root.ShanlanLongplay.start=function(){
+ if(active())return prev.expStart.apply(this,arguments);
+ const s=state.longplayV1.selected,c=GAME_DATA.camps.find(x=>x.id===s.camp),trial=bridge.preExp({modifiers:{island:c?.region==="離島"},tier:s.tier});if(!trial.ok){alert(trial.reason);return;}
+ const out=prev.expStart.apply(this,arguments);if(state.longplayV1.active){bridge.postExp(trial,state.longplayV1.active);render();}return out;
+};
+root.ShanlanLongplay.choose=function(i){
+ const m=state.longplayV1?.active,g=G.normalize(getGear()),expected=E.feasible(m,i)?E.apply(m,i):null,out=prev.expChoose.apply(this,arguments);
+ if(expected&&!state.longplayV1.active){setGear(G.finish(g,"exp",expected.status==="complete"));render();}return out;
+};
+root.ShanlanLongplay.withdraw=function(){
+ const m=state.longplayV1?.active,g=G.normalize(getGear()),out=prev.expWithdraw.apply(this,arguments);
+ if(m&&!state.longplayV1.active){setGear(G.finish(g,"exp",false));render();}return out;
+};
+render();
+})(typeof window!=="undefined"?window:globalThis);
+
+</script>
+<script>
+(function(){
+ const L=window.ShanlanLifeEngine,KEY="shanlan_life_preview_v1";
+ let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ let life=L.normalize(raw),tab="life";
+ const G=window.ShanlanGearEngine,GEAR_KEY="shanlan_gear_preview_v1";
+ let gearRaw=null;try{gearRaw=JSON.parse(localStorage.getItem(GEAR_KEY))}catch(e){}
+ let gear=G.normalize(gearRaw);
+ function active(){return l.active?{kind:"exp",step:l.active.step}:life.route?{kind:"life",step:life.route.step}:null;}
+ function getGear(){if(gear.travel&&active()?.kind!==gear.travel.type)gear.travel=null;if(!life.owned.includes(gear.vehicle))gear.vehicle="transit";return gear;}
+ function setGear(g){gear=g;try{localStorage.setItem(GEAR_KEY,JSON.stringify(gear))}catch(e){}}
+ const bridge=window.ShanlanGearConnect({getGear,setGear,getLife:()=>life});
+
+ function persist(){try{localStorage.setItem(KEY,JSON.stringify(life))}catch(e){}}
+ function display(){
+   const exp=tab==="exp",workshop=tab==="gear";document.getElementById("app").hidden=!exp;document.getElementById("expInfo").hidden=!exp;document.getElementById("lifeApp").hidden=exp||workshop;document.getElementById("gearApp").hidden=!workshop;
+   document.getElementById("lifeNav").classList.toggle("outline",exp||workshop);document.getElementById("expNav").classList.toggle("outline",!exp);document.getElementById("gearNav").classList.toggle("outline",!workshop);
+   if(exp)render();else if(workshop)document.getElementById("gearApp").innerHTML=window.ShanlanGearUI.content();else document.getElementById("lifeApp").innerHTML=window.ShanlanLifeUI.content();updateTime();
+ }
+ window.ShanlanLifeUI=window.ShanlanLifeUIFactory({get:()=>life,set:(v)=>{life=v;persist();},render:display,block:()=>l.active?"請先完成或撤回遠征企劃。":""});
+ window.ShanlanGearUI=window.ShanlanGearUIFactory({getGear,setGear,getLife:()=>life,setLife:v=>{life=v;persist()},active,render:display,meal:(fx,type,ctx)=>{
+   if(type==="eatHome"){life.stats.energy=Math.min(100,life.stats.energy+fx.energy);life.stats.mood=Math.min(100,life.stats.mood+fx.mood);persist();}
+   else if(ctx.kind==="exp"){l.active.stats.stamina=Math.min(100,l.active.stats.stamina+fx.stamina);l.active.stats.mood=Math.min(100,l.active.stats.mood+fx.mood);save();}
+   else if(ctx.kind==="life"){life.route.stats.energy=Math.min(100,life.route.stats.energy+fx.energy);life.route.stats.memory=Math.min(100,life.route.stats.memory+Math.floor(fx.mood/6));persist();}
+ }});
+ function updateTime(){const node=document.getElementById("activeTime");if(node)node.textContent="本機活躍遊玩時間："+(l.playMs/3600000).toFixed(2)+" 小時";}
+ let lastInput=Date.now(),lastTick=Date.now();
+ if(typeof document.addEventListener==="function"&&typeof setInterval==="function"){
+   ["pointerdown","keydown","touchstart"].forEach(n=>document.addEventListener(n,()=>{lastInput=Date.now()},{passive:true}));
+   setInterval(()=>{const now=Date.now(),elapsed=Math.min(now-lastTick,15000);lastTick=now;if(!document.hidden&&now-lastInput<=60000&&elapsed>0){l.playMs+=elapsed;save();}updateTime();},15000);
+ }
+ updateTime();
+ const oldStart=start,oldChoose=choose,oldCancel=cancel;
+ start=function(){if(life.route){alert("先完成或撤回多日旅行。");return;}if(l.active)return;const c=CAMPS.find(x=>x.id===l.selected.camp),trial=bridge.preExp({modifiers:{island:c?.region==="離島"},tier:l.selected.tier});if(!trial.ok){alert(trial.reason);return;}const out=oldStart.apply(this,arguments);if(l.active){bridge.postExp(trial,l.active);save();render();}return out;};
+ choose=function(i){const m=l.active,g=G.normalize(getGear()),expected=A.feasible(m,i)?A.apply(m,i):null,out=oldChoose.apply(this,arguments);if(expected&&!l.active)setGear(G.finish(g,"exp",expected.status==="complete"));return out;};
+ cancel=function(){const m=l.active,g=G.normalize(getGear()),out=oldCancel.apply(this,arguments);if(m&&!l.active)setGear(G.finish(g,"exp",false));return out;};
+ window.Phase2Preview={
+  tab(v){tab=v;display()},
+  export(){
+    const blob=new Blob([JSON.stringify({format:"shanlan_preview_v3",longplay:l,life,gear},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="shanlan_V1.3.0_preview_save.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },
+  import(input){
+    const f=input.files?.[0];if(!f)return;const reader=new FileReader();
+    reader.onload=()=>{try{const x=JSON.parse(reader.result);if(x.format==="shanlan_preview_v3"||x.format==="shanlan_preview_v2"){l=A.normalize(x.longplay,CAMPS);life=L.normalize(x.life);gear=G.normalize(x.gear);}
+     else if(x.longplayV1||x.lifeV1||x.gearV1){if(x.longplayV1)l=A.normalize(x.longplayV1,CAMPS);if(x.lifeV1)life=L.normalize(x.lifeV1);if(x.gearV1)gear=G.normalize(x.gearV1);}
+     else if(x.schema===1&&x.records){l=A.normalize(x,CAMPS);}
+     else throw Error("無法辨識的存檔");persist();save();setGear(getGear());display();alert("試玩存檔已匯入");}catch(e){alert("無法匯入此存檔");}input.value=""};
+    reader.readAsText(f);
+  }
+ };
+ setGear(getGear());display();
+})();
+</script>
+</body></html>
