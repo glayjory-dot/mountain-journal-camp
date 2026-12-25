@@ -101,3 +101,6 @@ section,.life-card,.gear-card{border-radius:14px!important;box-shadow:0 3px 9px 
 @media (max-width:700px){.scene-picture{aspect-ratio:4/3;min-height:0}.roam-controls{gap:8px;padding:8px}.roam-stick{width:82px;height:82px}.roam-instructions strong{font-size:.76rem}.roam-instructions span{font-size:.66rem}.roam-buttons{width:90px}.roam-marker{padding:4px 6px;min-height:27px;font-size:.68rem}.zone-name{font-size:.6rem}.scene-top .scene-location{font-size:1rem}}
 @media (min-width:701px){.roam-controls{justify-content:flex-start}.roam-buttons{width:160px}.roam-buttons button{min-height:37px}.roam-instructions{padding-left:7px}.roam-steps button{width:36px}}
 @media (max-width:360px){.roam-controls{gap:5px;padding:6px}.roam-stick{width:74px;height:74px}.stick-knob{width:30px;height:30px}.roam-steps{gap:2px}.roam-steps button{width:24px;min-width:24px}.roam-buttons{width:82px}}
+
+/* The world camera alone controls clipping, not the browser focus scroll. */
+.scene-picture{overflow:clip}

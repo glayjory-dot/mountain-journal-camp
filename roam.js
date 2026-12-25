@@ -16,10 +16,10 @@ const northCamp={ground:[[10,68],[18,63],[43,52],[48,48],[58,49],[86,58],[94,72]
 const trailMap={ground:[[10,90],[11,66],[23,58],[79,57],[92,65],[93,90],[81,95],[18,95]],blocked:[rect(60,49,85,67)],spots:[
  {id:"camp",label:"← 返回營地",at:xy(17,86),zone:"camp",spawn:xy(86,85),radius:7},
  {id:"nature",label:"🌿 自然觀察",at:xy(49,67),radius:8},
- {id:"view",label:"➜ 前往觀景區",at:xy(86,86),zone:"view",spawn:xy(17,86),radius:7}
+ {id:"view",label:"➜ 前往觀景區",at:xy(86,86),zone:"view",spawn:xy(22,85),radius:7}
  ],spawn:xy(17,86)};
 const viewMap={ground:[[10,89],[11,65],[24,56],[76,56],[90,64],[93,89],[79,95],[18,95]],blocked:[rect(62,49,86,62)],spots:[
- {id:"trail",label:"← 返回步道",at:xy(17,86),zone:"trail",spawn:xy(86,86),radius:7},
+ {id:"trail",label:"← 返回步道",at:xy(22,85),zone:"trail",spawn:xy(86,86),radius:7},
  {id:"lookout",label:"🔭 景觀紀錄",at:xy(74,76),radius:8},
  ],spawn:xy(17,86)};
 const getLayout=(zone,art)=>zone==="trail"?trailMap:zone==="view"?viewMap:art==="north"?northCamp:normalCamp;
@@ -143,7 +143,7 @@ function create(opts){
   return wants||route.length>0;
  }
  function animate(ts){
-  frame=0;const dt=last?Math.min((ts-last)/1000,.05):.016;last=ts;
+  frame=0;const dt=last?Math.min((ts-last)/1000,.35):.016;last=ts;
   if(tick(dt)&&raf)frame=raf(animate);else{last=0;moving=false;draw();}
  }
  function wake(){if(raf&&!frame){last=0;frame=raf(animate);}}
