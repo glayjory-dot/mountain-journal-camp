@@ -70,6 +70,31 @@ const roam=window.ShanlanRoamUI.create({
 function site(which){roam.goSite(which);}
 function walk(dx,dy){roam.step(dx,dy);}
 function interact(){roam.interact();}
+let focusMode=false,nativeMode=false;
+function setFocus(on){
+ focusMode=on;const scene=$("worldScene"),btn=$("roamFull");
+ scene.classList.toggle("play-focus",on);document.body?.classList.toggle("play-focus-body",on);
+ btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"↙ 返回選單":"⛶ 全螢幕";
+ roam.redraw();
+}
+async function exitFocus(){
+ nativeMode=false;setFocus(false);
+ try{if(rootOrientation()?.unlock)rootOrientation().unlock();}catch(e){}
+ try{if(document.fullscreenElement===$("worldScene"))await document.exitFullscreen?.();}catch(e){}
+}
+function rootOrientation(){return window.screen?.orientation;}
+async function full(){
+ if(focusMode){await exitFocus();return;}
+ setFocus(true);
+ try{
+  if($("worldScene").requestFullscreen){await $("worldScene").requestFullscreen();nativeMode=true;
+   try{await rootOrientation()?.lock?.("landscape");}catch(e){/* User can rotate manually. */}
+  }
+ }catch(e){/* CSS immersive fallback, no lock required. */}
+ roam.redraw();
+}
+document.addEventListener?.("fullscreenchange",()=>{if(nativeMode&&!document.fullscreenElement){nativeMode=false;setFocus(false);}});
+document.addEventListener?.("keydown",e=>{if(e.key==="Escape"&&focusMode)exitFocus();});
 
 function renderSite(){
  const panel=$("sitePanel");if(!panel)return;
@@ -162,13 +187,13 @@ function mapRender(){
  $("mapApp").innerHTML='<section class="map-card"><div class="subpanel-title"><h2>台灣探索地圖</h2><span>20 座遊戲營地</span></div><div class="region-tabs">'+regions.map(r=>'<button class="'+(r===region?'current':'')+'" onclick="ShanlanVisual.region(\''+r+'\')">'+r+'</button>').join('')+'</div><div class="map-layout"><div class="island-map" aria-label="台灣營地示意地圖"><div class="map-land"></div><i class="small-island" style="left:14%;top:48%;width:8%;height:5%"></i><i class="small-island" style="left:22%;top:80%;width:4%;height:4%"></i><i class="small-island" style="left:77%;top:78%;width:5%;height:4%"></i><i class="small-island" style="left:81%;top:90%;width:6%;height:4%"></i><span class="sea-label w">台灣海峽</span><span class="sea-label e">太平洋</span>'+available.map((c,i)=>'<button class="map-pin-v4 '+(c.id===selected.id?'selected ':'')+(countFor(c)?'completed':'')+'" style="left:'+positions[c.id][0]+'%;top:'+positions[c.id][1]+'%" title="'+esc(c.name)+'" aria-label="'+esc(c.name)+'" '+(locked?'disabled ':'')+'onclick="ShanlanVisual.select(\''+c.id+'\')">'+(countFor(c)?'✓':i+1)+'</button>').join('')+'<span class="map-region-note">遊戲示意圖</span></div><div class="camp-menu">'+available.map((c,i)=>'<button class="camp-list-btn '+(c.id===selected.id?'selected':'')+'" '+(locked?'disabled ':'')+'onclick="ShanlanVisual.select(\''+c.id+'\')"><span class="map-flag">'+(countFor(c)?'✓':icons[c.region])+'</span><span>'+esc(c.name)+'<small>'+c.region+' · '+countFor(c)+' / 48 認證</small></span></button>').join('')+'</div></div><div class="camp-detail"><div><strong>'+esc(selected.name)+'</strong><small>'+selected.region+' · '+(selected.highAlt?'高海拔':'一般營地')+' · '+countFor(selected)+' / 48 已認證</small></div><button onclick="ShanlanVisual.resume()">'+(locked?'返回行程':'規劃遠征')+'</button></div></section>';
 }
 function resume(){
- const v=view();
+ if(focusMode)exitFocus();const v=view();
  if(v.life.route){window.Phase2Preview.tab("life");window.ShanlanLifeUI.tab("routes");}
  else {window.Phase2Preview.tab("exp");}
  const dest=v.life.route?$("lifeApp"):$("app");
  dest?.scrollIntoView({behavior:"smooth",block:"start"});
 }
-function workshop(pane){window.Phase2Preview.tab("gear");window.ShanlanGearUI.tab(pane);$("gearApp")?.scrollIntoView({behavior:"smooth",block:"start"});}
+function workshop(pane){if(focusMode)exitFocus();window.Phase2Preview.tab("gear");window.ShanlanGearUI.tab(pane);$("gearApp")?.scrollIntoView({behavior:"smooth",block:"start"});}
 function dayWeather(v,c){
  const m=v.longplay.active,route=v.life.route;
  if(!m&&!route)return {time:"dusk",label:"黃昏",weather:"clear",weatherLabel:"晴朗",step:"行前準備",key:"home"};
@@ -201,7 +226,7 @@ function toggleFire(){
  const p=$("scenePicture");if(p.dataset.weather==="rain"){manualFire=false;$("sceneNotice").textContent="雨勢情境，營火視覺效果關閉。";refresh();return}
  manualFire=!$("campFire").classList.contains("on");$("sceneNotice").textContent=manualFire?"營火已點亮（場景裝飾，不消耗資源）。":"營火已熄滅。";refresh();
 }
-window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,interact,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum,exportNotes:()=>notes.map(p=>({...p})),importNotes};
+window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,interact,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum,exportNotes:()=>notes.map(p=>({...p})),importNotes,run:roam.toggleRun,pose:roam.setPose,outfit:roam.setOutfit,zoom:roam.zoomBy,full,exportCharacter:roam.preferences,importCharacter:roam.importPrefs,characterState:roam.state};
 $("scenePicture").setAttribute("tabindex","0");
 $("scenePicture").setAttribute("aria-label","自由探索營地，使用虛擬搖桿、方向鍵或點選地面移動");
 renderAlbum();renderNotes();

@@ -104,3 +104,47 @@ section,.life-card,.gear-card{border-radius:14px!important;box-shadow:0 3px 9px 
 
 /* The world camera alone controls clipping, not the browser focus scroll. */
 .scene-picture{overflow:clip}
+
+/* V1.7.0 — eight-direction sprite frames, character palette, camera and immersive mode */
+.traveler{width:auto;aspect-ratio:160/220}
+.traveler .traveler-fallback{height:100%;width:auto;margin:auto}
+.traveler-skin{display:none;position:absolute;inset:0;background-image:url("./assets/traveler-atlas.webp");background-size:500% 400%;background-repeat:no-repeat;z-index:1;transform-origin:center;image-rendering:auto;pointer-events:none}
+.traveler[data-atlas="ready"] .traveler-skin{display:block}
+.traveler[data-atlas="ready"] .traveler-fallback{display:none}
+.traveler[data-atlas="ready"] .traveler-shadow{width:60%;left:20%;height:6%}
+.traveler[data-pose="sleep"] .traveler-shadow{width:85%;left:7.5%}
+.traveler-skin::after{content:"";position:absolute;inset:0;background:inherit;display:none;clip-path:polygon(15% 29%,85% 29%,85% 61%,15% 61%)}
+.traveler[data-outfit="blue"] .traveler-skin::after{display:block;filter:hue-rotate(150deg) saturate(.75)}
+.traveler[data-outfit="rust"] .traveler-skin::after{display:block;filter:hue-rotate(-34deg) saturate(1.35)}
+.traveler:is([data-pose="sit"],[data-pose="crouch"]) .traveler-skin::after{clip-path:polygon(15% 48%,85% 48%,85% 75%,15% 75%)}
+.traveler[data-pose="sleep"] .traveler-skin::after{clip-path:polygon(24% 70%,73% 70%,73% 95%,24% 95%)}
+.roam-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;background:#263e2f;color:#e7efd9;border-top:1px solid #8b9d785c}
+.roam-tools button,.roam-tools select{margin:0;min-height:36px;width:auto;padding:5px 8px;border-radius:8px;border:1px solid #93ae84;background:#3b6148;color:#fff6de;font-weight:700;line-height:1.2;font-size:.77rem}
+.roam-tools button:disabled{opacity:.4}.roam-tools button[aria-pressed="true"]{background:#e3b56c;color:#253d2d;border-color:#f5dba6}
+.roam-select{display:flex;align-items:center;gap:4px;font-size:.72rem;white-space:nowrap;color:#deebd2}
+.zoom-controls{display:flex;align-items:center;gap:3px;white-space:nowrap}
+.zoom-controls button{min-width:36px;padding:5px;font-size:1.1rem}
+.zoom-controls span{font-variant-numeric:tabular-nums;font-size:.72rem;min-width:39px;text-align:center}
+#roamFull{margin-left:auto}
+body.play-focus-body{overflow:hidden}
+.world-scene.play-focus{position:fixed;inset:0;z-index:2000;border:0;border-radius:0;margin:0;width:100%;height:100%;height:100dvh;max-height:none;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;overflow:hidden;background:#314a37;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.world-scene.play-focus .scene-picture{grid-column:1/-1;grid-row:1;aspect-ratio:auto;min-height:0;width:100%;height:100%;max-height:none}
+.world-scene.play-focus .roam-controls{grid-row:2;grid-column:1}
+.world-scene.play-focus .roam-tools{grid-row:3;grid-column:1}
+.world-scene.play-focus .scene-summary,.world-scene.play-focus .action-dock{display:none}
+.world-scene.play-focus .scene-notice:not(:empty){display:block;position:absolute;z-index:20;top:74px;left:8px;right:8px;border-radius:8px;background:#20392de8;padding:8px 12px;pointer-events:none;max-width:560px}
+.world-scene.play-focus .site-panel:not([hidden]){position:absolute;z-index:21;left:8px;right:8px;bottom:170px;border-radius:9px;background:#374f38f2;max-width:550px}
+.world-scene.play-focus:fullscreen{width:100%;height:100%;inset:0}
+@media(orientation:landscape) and (max-height:650px){
+ .world-scene.play-focus{grid-template-columns:minmax(265px,1fr) minmax(285px,1.1fr);grid-template-rows:minmax(0,1fr) auto}
+ .world-scene.play-focus .roam-controls{grid-row:2;grid-column:1;padding:5px 8px;gap:6px}
+ .world-scene.play-focus .roam-tools{grid-row:2;grid-column:2;padding:5px 8px;align-content:center;gap:5px}
+ .world-scene.play-focus .roam-stick{width:68px;height:68px}
+ .world-scene.play-focus .roam-instructions span{display:none}
+ .world-scene.play-focus .roam-buttons{width:83px}
+ .world-scene.play-focus .roam-buttons button{min-height:30px}
+ .world-scene.play-focus .site-panel:not([hidden]){bottom:92px}
+ .world-scene.play-focus .scene-top{padding:8px 12px 24px}
+}
+@media(max-width:460px){.roam-tools{gap:5px;padding:6px 8px}.roam-tools button,.roam-tools select{font-size:.75rem;min-height:39px}.roam-select span{display:none}.zoom-controls{gap:2px}#roamFull{margin-left:0}}
+@media(max-width:350px){.roam-tools button,.roam-tools select{padding:5px 6px}.zoom-controls span{min-width:32px}}

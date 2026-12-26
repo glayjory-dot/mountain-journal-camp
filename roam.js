@@ -81,13 +81,54 @@ function path(layout,from,requested){
  }return [];
 }
 function nearby(layout,p){let best=null,d=Infinity;for(const s of layout.spots){const v=dist(s.at,p);if(v<=s.radius&&v<d){best=s;d=v;}}return best;}
-const Engine={RATIO,dist,getLayout,allowed,advance,clear,path,nearby};
+// Screen-space compass: E, SE, S, SW, W, NW, N, NE. Mirror the three left-facing directions.
+const DIRECTIONS=["E","SE","S","SW","W","NW","N","NE"];
+const FRAME_COL=[2,1,0,1,2,3,4,3];
+function direction(dx,dy){return (Math.round(Math.atan2(dy,dx*RATIO)/(Math.PI/4))+8)%8;}
+const POSES=["stand","crouch","sit","sleep"], OUTFITS=["olive","blue","rust"];
+const ZOOMS=[1,1.12,1.45,1.70], PREF_KEY="shanlan_visual_character_v1";
+function cleanPrefs(p){return {outfit:OUTFITS.includes(p?.outfit)?p.outfit:"olive",zoom:Number.isInteger(p?.zoom)&&p.zoom>=0&&p.zoom<ZOOMS.length?p.zoom:1};}
+const Engine={RATIO,dist,getLayout,allowed,advance,clear,path,nearby,direction,DIRECTIONS,cleanPrefs};
 if(typeof module!=="undefined"&&module.exports)module.exports=Engine;
 root.ShanlanRoamEngine=Engine;
 function create(opts){
  const $=id=>document.getElementById(id);
  const stage=$("scenePicture"),layer=$("worldLayer"),sprite=$("traveler"),target=$("walkTarget"),markers=$("worldMarkers"),joystick=$("roamJoystick"),knob=$("roamKnob");
  let campId="",art="north",campFile="camp.webp",zone="camp",layout=getLayout(zone,art),pos={...layout.spawn},route=[],last=0,frame=0,jx=0,jy=0,pointer=null,keys=new Set(),focusId="",moving=false,viewW=0,viewH=0,worldW=0,worldH=0,cameraX=0,cameraY=0;
+ let prefs=cleanPrefs(null);try{prefs=cleanPrefs(JSON.parse(localStorage.getItem(PREF_KEY)));}catch(e){}
+ let pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1;
+ const skin=$("travelerSkin"),runBtn=$("roamRun"),poseSelect=$("roamPose"),outfitSelect=$("roamOutfit");
+ const savePrefs=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(e){}};
+ function syncTools(){
+  runBtn.setAttribute("aria-pressed",String(runMode));runBtn.textContent=runMode?"🏃 奔跑中":"🚶 步行";
+  poseSelect.value=pose;outfitSelect.value=prefs.outfit;
+  $("roamZoomLabel").textContent=Math.round(ZOOMS[prefs.zoom]*100)+"%";
+  $("roamZoomOut").disabled=prefs.zoom===0;$("roamZoomIn").disabled=prefs.zoom===ZOOMS.length-1;
+ }
+ function syncSkin(){
+  const mirror=dir>=3&&dir<=5;
+  sprite.dataset.dir=DIRECTIONS[dir];sprite.dataset.face=mirror?"left":"right";
+  sprite.dataset.pose=pose;sprite.dataset.outfit=prefs.outfit;
+  const isPose=pose!=="stand";
+  const running=runMode||keys.has("shift"),beat=Math.floor(gait/(running?3.3:2.4))%4;
+  const sprintFrame=!isPose&&moving&&running&&(dir===0||dir===4)&&beat%2===1;
+  const row=isPose||sprintFrame?3:moving?[1,0,2,0][beat]:0;
+  const col=isPose?POSES.indexOf(pose)-1:sprintFrame?3:FRAME_COL[dir];
+  skin.style.backgroundPosition=(col*25)+"% "+(row/3*100)+"%";
+  skin.style.transform=mirror&&!isPose?"scaleX(-1)":"scaleX(1)";
+ }
+ function setPose(p){
+  if(!POSES.includes(p))return;stop();pose=p;gait=0;syncTools();draw();
+ }
+ function stand(){if(pose!=="stand"){pose="stand";syncTools();}}
+ function toggleRun(){runMode=!runMode;syncTools();draw();}
+ function setOutfit(o){if(!OUTFITS.includes(o))return;prefs.outfit=o;savePrefs();syncTools();draw();}
+ function zoomBy(d){prefs.zoom=clamp(prefs.zoom+Math.sign(d),0,ZOOMS.length-1);savePrefs();syncTools();draw();}
+ function importPrefs(raw){prefs=cleanPrefs(raw);savePrefs();syncTools();draw();}
+ function setDir(dx,dy){if(Math.hypot(dx*RATIO,dy)>.001)dir=direction(dx,dy);}
+ // Keep the original image visible until the optimized sprite atlas has loaded.
+ if(typeof Image==="function"){const img=new Image();img.onload=()=>{sprite.dataset.atlas="ready";};img.src="./assets/traveler-atlas.webp";}else sprite.dataset.atlas="ready";
+ syncTools();
  const raf=typeof root.requestAnimationFrame==="function"?root.requestAnimationFrame.bind(root):null;
  const zoneNames={camp:"營地",trail:"自然步道",view:"觀景區"};
  const zoneName=()=>zoneNames[zone];
@@ -95,14 +136,14 @@ function create(opts){
  function draw(){
   if(!sprite)return;
   const w=stage.clientWidth||700,h=stage.clientHeight||w/RATIO;
-  if(w!==viewW||h!==viewH){viewW=w;viewH=h;worldW=Math.max(w*1.12,h*RATIO*1.04);worldH=worldW/RATIO;layer.style.width=worldW+"px";layer.style.height=worldH+"px";}
+  if(w!==viewW||h!==viewH||drawnZoom!==prefs.zoom){viewW=w;viewH=h;drawnZoom=prefs.zoom;worldW=Math.max(w,h*RATIO)*ZOOMS[prefs.zoom];worldH=worldW/RATIO;layer.style.width=worldW+"px";layer.style.height=worldH+"px";}
   // Camera follows the world position, clamped to the image edges.
   cameraX=clamp(worldW*pos.x/100-viewW*.5,0,Math.max(0,worldW-viewW));
   cameraY=clamp(worldH*pos.y/100-viewH*.72,0,Math.max(0,worldH-viewH));
   layer.style.transform="translate("+(-cameraX)+"px,"+(-cameraY)+"px)";
   sprite.style.left=pos.x+"%";sprite.style.top=pos.y+"%";
   sprite.style.setProperty("--depth",String(.72+(pos.y-54)*.009));
-  sprite.classList.toggle("moving",moving);
+  sprite.classList.toggle("moving",moving);syncSkin();
   if(route.length){const p=route[route.length-1];target.style.left=p.x+"%";target.style.top=p.y+"%";target.hidden=false;}else target.hidden=true;
   const near=nearby(layout,pos),id=near?.id||"";
   if(id!==focusId){focusId=id;const btn=$("roamAction");btn.disabled=!near;btn.textContent=near?near.label.replace(/^\S+\s/,""):"靠近物件";$("roamHint").textContent=near?"可以互動":"移動至物件附近";if(typeof markers.querySelectorAll==="function")markers.querySelectorAll("button").forEach(b=>b.classList.toggle("near",b.dataset.site===id));}
@@ -112,7 +153,7 @@ function create(opts){
  }
  function setZone(next,spawn){
   zone=next;layout=getLayout(zone,art);route=[];pos=allowed(layout,spawn)?{...spawn}:{...layout.spawn};
-  moving=false;focusId="none";
+  moving=false;pose="stand";gait=0;syncTools();focusId="none";
   stage.dataset.zone=zone;stage.dataset.art=art;
   $("campArt").src="./assets/"+file();$("campArt").alt=opts.campName()+" · "+zoneName()+"遊戲插畫";
   $("campFire").hidden=zone!=="camp";
@@ -131,15 +172,15 @@ function create(opts){
   const n=Math.hypot(x,y);if(n>1){x/=n;y/=n;}return {x,y};
  }
  function tick(dt){
-  const inp=input(),speed=28,old={...pos};let wants=Math.hypot(inp.x,inp.y)>.04;
+  const inp=input(),speed=runMode||keys.has("shift")?45:28,old={...pos};let wants=Math.hypot(inp.x,inp.y)>.04;
   if(wants){
-   route=[];pos=advance(layout,pos,inp.x*speed*dt/RATIO,inp.y*speed*dt);
+   stand();route=[];setDir(inp.x/RATIO,inp.y);pos=advance(layout,pos,inp.x*speed*dt/RATIO,inp.y*speed*dt);
   }else if(route.length){
-   let budget=speed*dt;
+   stand();let budget=speed*dt;
    while(route.length&&budget>.0001){const next=route[0],d=dist(pos,next);if(d<=budget){pos={...next};route.shift();budget-=d;}else{const t=budget/d;pos=xy(pos.x+(next.x-pos.x)*t,pos.y+(next.y-pos.y)*t);budget=0;}}
   }
-  const dx=pos.x-old.x;if(Math.abs(dx)>.001)sprite.dataset.face=dx>0?"right":"left";
-  const now=dist(pos,old)>.001;if(now&&!moving)opts.onMove?.();moving=now;draw();
+  const dx=pos.x-old.x,dy=pos.y-old.y,d=dist(pos,old);if(d>.001){setDir(dx,dy);gait+=d;}
+  const now=d>.001;if(now&&!moving)opts.onMove?.();if(!now)gait=0;moving=now;draw();
   return wants||route.length>0;
  }
  function animate(ts){
@@ -148,7 +189,7 @@ function create(opts){
  }
  function wake(){if(raf&&!frame){last=0;frame=raf(animate);}}
  function go(p){
-  route=path(layout,pos,p);if(route.length){opts.onMove?.();draw();wake();}
+  route=path(layout,pos,p);if(route.length){stand();opts.onMove?.();draw();wake();}
   else{target.hidden=true;draw();}return route.length>0;
  }
  function goSite(id){const s=layout.spots.find(p=>p.id===id);if(!s)return false;if(nearby(layout,pos)?.id===id)return interact();return go(s.at);}
@@ -179,6 +220,7 @@ function create(opts){
   document.addEventListener("keydown",e=>{const k=e.key.toLowerCase(),name=e.target?.tagName||"";if(e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(name)||e.target?.isContentEditable)return;
    const r=stage.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;
    if(k==="e"&&!e.repeat){e.preventDefault();interact();return;}
+   if(k==="shift"){keys.add(k);return;}
    if(arrows.has(k)){e.preventDefault();keys.add(k);route=[];wake();}
   });
   document.addEventListener("keyup",e=>{keys.delete(e.key.toLowerCase());});
@@ -187,7 +229,10 @@ function create(opts){
  root.addEventListener?.("blur",()=>stop());
  root.addEventListener?.("resize",draw);
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(draw).observe(stage);
- return {setCamp,goSite,interact,zoneName,zone:()=>zone,file,updateProgress:()=>{$("roamCounter").textContent=opts.progress();},step:(dx,dy)=>{route=[];const q=advance(layout,pos,dx*4,dy*6);if(dist(q,pos)>.001)opts.onMove?.();if(q.x!==pos.x)sprite.dataset.face=q.x>pos.x?"right":"left";pos=q;draw();},state:()=>({zone,pos:{...pos},route:route.map(p=>({...p})),near:nearby(layout,pos)?.id||null}),tick};
+ return {setCamp,goSite,interact,zoneName,zone:()=>zone,file,updateProgress:()=>{$("roamCounter").textContent=opts.progress();},
+  setPose,toggleRun,setOutfit,zoomBy,importPrefs,preferences:()=>({...prefs}),redraw:draw,
+  step:(dx,dy)=>{stand();route=[];const mult=runMode?1.6:1,q=advance(layout,pos,dx*4*mult,dy*6*mult);if(dist(q,pos)>.001)opts.onMove?.();setDir(dx*4,dy*6);pos=q;draw();},
+  state:()=>({zone,pos:{...pos},route:route.map(p=>({...p})),near:nearby(layout,pos)?.id||null,pose,dir:DIRECTIONS[dir],runMode,zoom:ZOOMS[prefs.zoom],outfit:prefs.outfit}),tick};
 }
 root.ShanlanRoamUI={create};
 })(typeof window!=="undefined"?window:globalThis);
