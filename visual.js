@@ -59,14 +59,33 @@ function recordNote(kind){
 function importNotes(raw){notes=cleanNotes(raw);saveNotes();renderNotes();roam.updateProgress();}
 function onWorldSite(which){
  if(which==="nature"||which==="lookout"){siteMode="";renderSite();recordNote(which);return;}
- siteMode=which;if(which==="fire"){toggleFire();return;}renderSite();
+ siteMode=which;renderSite();$("sitePanel").scrollIntoView?.({block:"nearest"});
 }
 const roam=window.ShanlanRoamUI.create({
  campName:()=>sceneCamp(view()).name,progress:()=>notes.length+"/40 地標",
  onSite:onWorldSite,onMove:()=>{if(siteMode){siteMode="";renderSite();}},
  onZone:()=>{siteMode="";renderSite();$("sceneNotice").textContent="";const fire=manualFire===null?$("scenePicture").dataset.time==="night"&&$("scenePicture").dataset.weather!=="rain":manualFire;
- $("campFire").classList.toggle("on",fire);$("fireHotspot")?.setAttribute("aria-pressed",String(fire));}
+ $("campFire").classList.toggle("on",fire);$("fireHotspot")?.setAttribute("aria-pressed",String(fire));updateTaskMarkers();}
 });
+const campTask=window.ShanlanCampUI.create({
+ camps:CAMPS,view,context:()=>({camp:sceneCamp(view()).id,zone:roam.zone(),weather:$("scenePicture").dataset.weather,token:window.Phase2Preview.mealContext()}),
+ lock:on=>roam.setLocked(on),onClose:()=>renderSite(),markers:()=>updateTaskMarkers(),
+ notice:msg=>{$("sceneNotice").textContent=msg;},workshop:pane=>workshop(pane),
+ meal:(id,type,token)=>window.Phase2Preview.campMeal(id,type,token),
+ lightFire:()=>{if($("scenePicture").dataset.weather==="rain")return false;manualFire=true;refresh();return true;}
+});
+function taskKinds(site){return site==="tent"?["tent","pack"]:site==="fire"?["fire"]:site==="food"?["cook"]:[];}
+function updateTaskMarkers(){
+ const markers=$("worldMarkers");
+ if(!markers?.querySelectorAll)return;
+ const c=sceneCamp(view());for(const b of markers.querySelectorAll("[data-site]")){
+  const ks=taskKinds(b.dataset.site);b.dataset.taskDone=String(ks.length>0&&ks.every(k=>campTask.has(c.id,k)));
+ }
+}
+function startTask(kind){
+ const near=roam.state().near;if(roam.zone()!=="camp"||!taskKinds(near).includes(kind))return;
+ if(campTask.open(kind))renderSite();
+}
 function site(which){roam.goSite(which);}
 function walk(dx,dy){roam.step(dx,dy);}
 function interact(){roam.interact();}
@@ -94,13 +113,18 @@ async function full(){
  roam.redraw();
 }
 document.addEventListener?.("fullscreenchange",()=>{if(nativeMode&&!document.fullscreenElement){nativeMode=false;setFocus(false);}});
-document.addEventListener?.("keydown",e=>{if(e.key==="Escape"&&focusMode)exitFocus();});
+document.addEventListener?.("keydown",e=>{if(e.key==="Escape"){if(campTask.active())campTask.close();else if(focusMode)exitFocus();}});
 
 function renderSite(){
  const panel=$("sitePanel");if(!panel)return;
- if(siteMode!=="tent"&&siteMode!=="food"){panel.hidden=true;return;}
- const food=siteMode==="food";
- panel.hidden=false;panel.innerHTML='<div><strong>'+(food?'炊事區':'帳篷與行囊')+'</strong><small>'+(food?'查看食譜、料理和已攜帶的食物。':'查看配裝、收納與裝備狀況。')+'</small></div><button onclick="ShanlanVisual.workshop(\''+(food?'food':'pack')+'\')">'+(food?'開啟炊事':'檢查裝備')+'</button><button class="site-close" aria-label="關閉營位操作" onclick="ShanlanVisual.closeSite()">×</button>';
+ if(campTask.active()||!["tent","food","fire"].includes(siteMode)){panel.hidden=true;return;}
+ const c=sceneCamp(view()),stamp=k=>campTask.has(c.id,k)?" ✓":"";
+ const taskButton=(kind,label)=>'<button onclick="ShanlanVisual.startTask(&quot;'+kind+'&quot;)">'+label+stamp(kind)+'</button>';
+ let title="",desc="",actions="";
+ if(siteMode==="tent"){title="帳篷與行囊";desc="搭設帳篷、清點裝備。";actions=taskButton("tent","搭設帳篷")+taskButton("pack","整理行囊")+'<button class="site-secondary" onclick="ShanlanVisual.workshop(&quot;pack&quot;)">檢查裝備</button>';}
+ else if(siteMode==="fire"){title="營火圈";desc="點亮營位或熄滅營火。";actions=taskButton("fire","生火挑戰")+($("campFire").classList.contains("on")?'<button class="site-secondary" onclick="ShanlanVisual.toggleFire()">熄滅營火</button>':"");}
+ else{title="炊事區";desc="選食譜、備料、控火。";actions=taskButton("cook","開始炊事")+'<button class="site-secondary" onclick="ShanlanVisual.workshop(&quot;food&quot;)">食材與食譜</button>';}
+ panel.hidden=false;panel.innerHTML='<div><strong>'+title+'</strong><small>'+desc+'</small></div><div class="site-actions">'+actions+'</div><button class="site-close" aria-label="關閉營位操作" onclick="ShanlanVisual.closeSite()">×</button>';
 }
 function closeSite(){siteMode="";renderSite();}
 function effects(keys,labels,values){
@@ -193,7 +217,7 @@ function resume(){
  const dest=v.life.route?$("lifeApp"):$("app");
  dest?.scrollIntoView({behavior:"smooth",block:"start"});
 }
-function workshop(pane){if(focusMode)exitFocus();window.Phase2Preview.tab("gear");window.ShanlanGearUI.tab(pane);$("gearApp")?.scrollIntoView({behavior:"smooth",block:"start"});}
+function workshop(pane){if(campTask.active())campTask.close();if(focusMode)exitFocus();window.Phase2Preview.tab("gear");window.ShanlanGearUI.tab(pane);$("gearApp")?.scrollIntoView({behavior:"smooth",block:"start"});}
 function dayWeather(v,c){
  const m=v.longplay.active,route=v.life.route;
  if(!m&&!route)return {time:"dusk",label:"黃昏",weather:"clear",weatherLabel:"晴朗",step:"行前準備",key:"home"};
@@ -206,7 +230,7 @@ function dayWeather(v,c){
 function refresh(){
  const v=view(),s=v.longplay,m=s.active,route=v.life.route,c=sceneCamp(v);
  const r=route&&window.ShanlanLifeEngine.ROUTES.find(x=>x.id===route.id),event=m?A.E[m.deck[m.step]]:null,story=r?r.scenes[route.step]:null,weather=dayWeather(v,c);
- const nextArt=artKey(c), key=c.id+"|"+weather.key; if(lastKey!==key){lastKey=key;manualFire=null;siteMode="";$("sceneNotice").textContent="";} if(currentCamp!==c.id||currentArt!==nextArt){currentCamp=c.id;currentArt=nextArt;roam.setCamp(c.id,nextArt,ART[nextArt]);}
+ campTask.sync();const nextArt=artKey(c), key=c.id+"|"+weather.key; if(lastKey!==key){lastKey=key;manualFire=null;siteMode="";$("sceneNotice").textContent="";} if(currentCamp!==c.id||currentArt!==nextArt){currentCamp=c.id;currentArt=nextArt;roam.setCamp(c.id,nextArt,ART[nextArt]);}
  $("scenePicture").dataset.time=weather.time;$("scenePicture").dataset.weather=weather.weather;
  const fire=manualFire===null?weather.time==="night"&&weather.weather!=="rain":manualFire;
  $("campFire").classList.toggle("on",fire);$("fireHotspot")?.setAttribute("aria-pressed",String(fire));
@@ -219,14 +243,14 @@ function refresh(){
  $("headFund").textContent="💰 "+v.life.stats.fund;
  $("headEnergy").textContent="⚡ "+(m?m.stats.stamina:route?route.stats.energy:v.life.stats.energy);
  $("headMood").textContent="⛺ "+Object.keys(s.records).length+"/960";
- $("photoBtn").disabled=!m&&!route;renderSite();renderActions(v,weather);
+ $("photoBtn").disabled=!m&&!route;renderSite();updateTaskMarkers();renderActions(v,weather);
  if(v.tab==="map"){if(!regions.includes(region))region=c.region;mapRender();}
 }
 function toggleFire(){
  const p=$("scenePicture");if(p.dataset.weather==="rain"){manualFire=false;$("sceneNotice").textContent="雨勢情境，營火視覺效果關閉。";refresh();return}
  manualFire=!$("campFire").classList.contains("on");$("sceneNotice").textContent=manualFire?"營火已點亮（場景裝飾，不消耗資源）。":"營火已熄滅。";refresh();
 }
-window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,interact,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum,exportNotes:()=>notes.map(p=>({...p})),importNotes,run:roam.toggleRun,pose:roam.setPose,outfit:roam.setOutfit,zoom:roam.zoomBy,full,exportCharacter:roam.preferences,importCharacter:roam.importPrefs,characterState:roam.state};
+window.ShanlanVisual={refresh,region:setRegion,select,resume,workshop,toggleFire,walk,site,interact,closeSite,act,photo,albumPage:albumPageBy,exportAlbum:()=>photos.map(p=>({...p})),importAlbum,exportNotes:()=>notes.map(p=>({...p})),importNotes,run:roam.toggleRun,pose:roam.setPose,outfit:roam.setOutfit,zoom:roam.zoomBy,full,exportCharacter:roam.preferences,importCharacter:roam.importPrefs,characterState:roam.state,startTask,campAction:campTask.action,campTaskState:campTask.state,exportCampTasks:campTask.exportRecords,importCampTasks:campTask.importRecords};
 $("scenePicture").setAttribute("tabindex","0");
 $("scenePicture").setAttribute("aria-label","自由探索營地，使用虛擬搖桿、方向鍵或點選地面移動");
 renderAlbum();renderNotes();

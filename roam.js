@@ -96,7 +96,7 @@ function create(opts){
  const stage=$("scenePicture"),layer=$("worldLayer"),sprite=$("traveler"),target=$("walkTarget"),markers=$("worldMarkers"),joystick=$("roamJoystick"),knob=$("roamKnob");
  let campId="",art="north",campFile="camp.webp",zone="camp",layout=getLayout(zone,art),pos={...layout.spawn},route=[],last=0,frame=0,jx=0,jy=0,pointer=null,keys=new Set(),focusId="",moving=false,viewW=0,viewH=0,worldW=0,worldH=0,cameraX=0,cameraY=0;
  let prefs=cleanPrefs(null);try{prefs=cleanPrefs(JSON.parse(localStorage.getItem(PREF_KEY)));}catch(e){}
- let pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1,atlasImage=null;
+ let locked=false,pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1,atlasImage=null;
  const paletteCache=new Map(),atlasUrl="./assets/traveler-atlas.webp";
  const skin=$("travelerSkin"),runBtn=$("roamRun"),poseSelect=$("roamPose"),outfitSelect=$("roamOutfit");
  const savePrefs=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(e){}};
@@ -153,6 +153,7 @@ function create(opts){
  }
  function updateOutfitArt(){skin.style.backgroundImage='url("'+tintAtlas(prefs.outfit)+'")';}
  function setPose(p){
+  if(locked)return;
   if(!POSES.includes(p))return;stop();pose=p;gait=0;syncTools();draw();
  }
  function stand(){if(pose!=="stand"){pose="stand";syncTools();}}
@@ -207,6 +208,7 @@ function create(opts){
   const n=Math.hypot(x,y);if(n>1){x/=n;y/=n;}return {x,y};
  }
  function tick(dt){
+  if(locked)return false;
   const inp=input(),speed=runMode||keys.has("shift")?45:28,old={...pos};let wants=Math.hypot(inp.x,inp.y)>.04;
   if(wants){
    stand();route=[];setDir(inp.x/RATIO,inp.y);pos=advance(layout,pos,inp.x*speed*dt/RATIO,inp.y*speed*dt);
@@ -224,11 +226,13 @@ function create(opts){
  }
  function wake(){if(raf&&!frame){last=0;frame=raf(animate);}}
  function go(p){
+  if(locked)return false;
   route=path(layout,pos,p);if(route.length){stand();opts.onMove?.();draw();wake();}
   else{target.hidden=true;draw();}return route.length>0;
  }
- function goSite(id){const s=layout.spots.find(p=>p.id===id);if(!s)return false;if(nearby(layout,pos)?.id===id)return interact();return go(s.at);}
+ function goSite(id){if(locked)return false;const s=layout.spots.find(p=>p.id===id);if(!s)return false;if(nearby(layout,pos)?.id===id)return interact();return go(s.at);}
  function interact(){
+  if(locked)return false;
   const near=nearby(layout,pos);if(!near)return false;
   route=[];moving=false;
   if(near.zone){stop();setZone(near.zone,near.spawn);}
@@ -236,23 +240,25 @@ function create(opts){
   draw();return true;
  }
  function tap(e){
+  if(locked)return;
   if(e.target.closest?.("button"))return;
   const r=stage.getBoundingClientRect();if(!worldW||!worldH)return;
   go(xy(clamp((e.clientX-r.left+cameraX)/worldW*100,0,100),clamp((e.clientY-r.top+cameraY)/worldH*100,0,100)));
  }
  function joy(e){
+  if(locked)return;
   const r=joystick.getBoundingClientRect(),max=Math.min(r.width,r.height)*.34,dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),scale=Math.min(1,max/Math.max(1,len));
   jx=dx*scale/max;jy=dy*scale/max;
   if(Math.hypot(jx,jy)<.12){jx=jy=0;}knob.style.transform="translate(calc(-50% + "+dx*scale+"px),calc(-50% + "+dy*scale+"px))";route=[];wake();
  }
- joystick.addEventListener?.("pointerdown",e=>{if(pointer!==null)return;e.preventDefault();pointer=e.pointerId;joystick.setPointerCapture?.(pointer);joy(e);});
+ joystick.addEventListener?.("pointerdown",e=>{if(locked||pointer!==null)return;e.preventDefault();pointer=e.pointerId;joystick.setPointerCapture?.(pointer);joy(e);});
  joystick.addEventListener?.("pointermove",e=>{if(e.pointerId===pointer){e.preventDefault();joy(e);}});
  const release=e=>{if(e.pointerId!==pointer)return;pointer=null;jx=jy=0;knob.style.transform="translate(-50%,-50%)";wake();};
  for(const t of ["pointerup","pointercancel","lostpointercapture"])joystick.addEventListener?.(t,release);
  stage.addEventListener?.("click",tap);
  const arrows=new Set(["arrowleft","arrowright","arrowup","arrowdown","w","a","s","d"]);
  if(typeof document.addEventListener==="function"){
-  document.addEventListener("keydown",e=>{const k=e.key.toLowerCase(),name=e.target?.tagName||"";if(e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(name)||e.target?.isContentEditable)return;
+  document.addEventListener("keydown",e=>{const k=e.key.toLowerCase(),name=e.target?.tagName||"";if(locked||e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(name)||e.target?.isContentEditable)return;
    const r=stage.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;
    if(k==="e"&&!e.repeat){e.preventDefault();interact();return;}
    if(k==="shift"){keys.add(k);return;}
@@ -265,8 +271,8 @@ function create(opts){
  root.addEventListener?.("resize",draw);
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(draw).observe(stage);
  return {setCamp,goSite,interact,zoneName,zone:()=>zone,file,updateProgress:()=>{$("roamCounter").textContent=opts.progress();},
-  setPose,toggleRun,setOutfit,zoomBy,importPrefs,preferences:()=>({...prefs}),redraw:draw,
-  step:(dx,dy)=>{stand();route=[];const mult=runMode?1.6:1,q=advance(layout,pos,dx*4*mult,dy*6*mult);if(dist(q,pos)>.001)opts.onMove?.();setDir(dx*4,dy*6);pos=q;draw();},
+  setLocked:on=>{locked=!!on;if(locked)stop();},setPose,toggleRun,setOutfit,zoomBy,importPrefs,preferences:()=>({...prefs}),redraw:draw,
+  step:(dx,dy)=>{if(locked)return;stand();route=[];const mult=runMode?1.6:1,q=advance(layout,pos,dx*4*mult,dy*6*mult);if(dist(q,pos)>.001)opts.onMove?.();setDir(dx*4,dy*6);pos=q;draw();},
   state:()=>({zone,pos:{...pos},route:route.map(p=>({...p})),near:nearby(layout,pos)?.id||null,pose,dir:DIRECTIONS[dir],runMode,zoom:ZOOMS[prefs.zoom],outfit:prefs.outfit}),tick};
 }
 root.ShanlanRoamUI={create};
