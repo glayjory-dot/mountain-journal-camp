@@ -5,7 +5,7 @@ const ids=[...source.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);for(const k of id
 let queue=[],clock=0,frameid=0;function frames(n=1000,dt=16){for(let i=0;i<n&&queue.length;i++){const q=queue;queue=[];clock+=dt;q.forEach(f=>f(clock));}}
 function load(saved={},custom={}){
  Object.assign(store,saved);queue=[];const ctx={requestAnimationFrame:f=>{queue.push(f);return ++frameid},innerHeight:800,document:{getElementById:k=>nodes[k]},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},confirm:()=>true,alert:()=>{},console,navigator:{},location:{protocol:"file:"}};
- Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);return ctx;
+ Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
 }
 const ctx=load(),run=s=>vm.runInContext(s,ctx),view=()=>run("Phase2Preview.view()"),gear=()=>JSON.parse(store.shanlan_gear_preview_v1),exp=()=>JSON.parse(store.shanlan_phase1_demo_preview);
 assert.equal(view().tab,"map");assert.match(nodes.mapApp.innerHTML,/坪林溪畔新手營地/);
@@ -131,3 +131,28 @@ br('ShanlanBaseUI.act("pane:drive");ShanlanBaseUI.act("drive:moto");ShanlanBaseU
 br('Phase2Preview.tab("map")');assert(!nodes.worldScene.hidden);assert(nodes.baseApp.hidden);
 const br2=load({...store});assert.equal(vm.runInContext('ShanlanBaseUI.exportState().items.length',br2),2);assert.equal(vm.runInContext('ShanlanBaseUI.exportState().guests.length',br2),1);
 console.log("PASS: V2.0.0 live script navigation, placement, storage, social and team unlock, training, base persistence, map restoration.");
+
+// Phase 11: travel bridge shares persisted life stats, progress and arrival with original game.
+for(const k of Object.keys(store))delete store[k];
+const wc=load({}, {setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+const wr=s=>vm.runInContext(s,wc);
+wr('Phase2Preview.tab("travel")');assert.equal(wr('Phase2Preview.view().tab'),"travel");assert(nodes.worldScene.hidden);assert.match(nodes.travelApp.innerHTML,/北境茶山小鎮/);
+wr('ShanlanWorldUI.plan("camp_pinglin")');assert.match(nodes.travelApp.innerHTML,/搭車出發/);
+const fund=wr('Phase2Preview.view().life.stats.fund');
+wr('ShanlanWorldUI.act("start")');assert(wr('ShanlanWorldUI.exportState().active'));assert(wr('Phase2Preview.view().life.stats.fund')<fund);
+const after=wr('Phase2Preview.view().life.stats.fund');
+wr('Phase2Preview.tab("gear")');assert.equal(wr('Phase2Preview.view().tab'),"travel");
+wr('ShanlanWorldUI.act("drive:go")');frames(160,100);
+assert.equal(wr('ShanlanWorldUI.exportState().location'),"camp_pinglin");
+assert.equal(wr('Phase2Preview.view().life.stats.fund'),after);
+assert.equal(wr('ShanlanWorldUI.stamps()'),1);
+wr('ShanlanWorldUI.act("camp")');assert.equal(wr('Phase2Preview.view().tab'),"map");assert.equal(wr('Phase2Preview.view().longplay.selected.camp'),"camp_pinglin");assert.match(nodes.sceneMeta.textContent,/白天|黃昏|夜晚|清晨/);
+wr('Phase2Preview.tab("travel");ShanlanWorldUI.plan("hub_north");ShanlanWorldUI.act("start");ShanlanWorldUI.act("drive:go")');frames(30,100);
+const beforeReload=wr('ShanlanWorldUI.exportState().active.dist');assert(beforeReload>0);
+const charged=wr('Phase2Preview.view().life.stats.fund');
+const reloadWorld=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+const xw=s=>vm.runInContext(s,reloadWorld);
+assert.equal(xw('Phase2Preview.view().tab'),"travel");assert.equal(xw('ShanlanWorldUI.exportState().active.dist'),beforeReload);assert.equal(xw('Phase2Preview.view().life.stats.fund'),charged);
+xw('ShanlanWorldUI.act("drive:go")');frames(180,100);
+assert.equal(xw('ShanlanWorldUI.exportState().location'),"hub_north");assert.equal(xw('Phase2Preview.view().life.stats.fund'),charged);
+console.log("PASS: V2.1.0 real script bridge: shared travel funds, arrival, existing camp entry, climate, route persistence and resume without duplicate charge.");

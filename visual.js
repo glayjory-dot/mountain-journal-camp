@@ -225,7 +225,7 @@ function resume(){
 function workshop(pane){if(campTask.active())campTask.close();if(focusMode)exitFocus();window.Phase2Preview.tab("gear");window.ShanlanGearUI.tab(pane);$("gearApp")?.scrollIntoView({behavior:"smooth",block:"start"});}
 function dayWeather(v,c){
  const m=v.longplay.active,route=v.life.route;
- if(!m&&!route)return {time:"dusk",label:"黃昏",weather:"clear",weatherLabel:"晴朗",step:"行前準備",key:"home"};
+ if(!m&&!route){const climate=window.ShanlanWorldUI?.sceneClimate(c.id);if(climate)return climate;return {time:"dusk",label:"黃昏",weather:"clear",weatherLabel:"晴朗",step:"行前準備",key:"home"};}
  const step=m?m.step:route.step,length=m?m.deck.length:window.ShanlanLifeEngine.ROUTES.find(r=>r.id===route.id)?.scenes.length||6;
  const phase=Math.min(3,Math.floor(step*4/Math.max(1,length))),time=["day","dusk","night","dawn"][phase],label=["白天","黃昏","夜晚","清晨"][phase];
  const event=m?A.E[m.deck[m.step]]:null;
