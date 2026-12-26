@@ -107,7 +107,7 @@ function create(opts){
   panel.hidden=false;panel.innerHTML='<div class="eco-dialog-head"><div><small>'+escape(tag)+'</small><strong>'+escape(title)+'</strong></div><button aria-label="關閉探索互動" onclick="ShanlanVisual.ecoAction(&quot;close&quot;)">×</button></div><div class="eco-dialog-body"><div class="eco-card-art eco-'+kind+'" aria-hidden="true"></div><div class="eco-story"><p>'+escape(body)+'</p><div class="eco-choices">'+choices+'</div></div></div>';
  }
  function start(id){const c=opts.context();if(open||c.near!==id||!spots(c.camp,c.zone,c.time,rows).some(s=>s.id===id))return false;
-  open={id,camp:c.camp,zone:c.zone,token:c.token,result:""};opts.lock(true);render();return true;}
+  open={id,camp:c.camp,zone:c.zone,token:c.token,result:""};opts.lock(true);render();$("ecoOverlay").scrollIntoView?.({block:"start",behavior:"instant"});return true;}
  function close(){if(!open)return;open=null;$("ecoOverlay").hidden=true;opts.lock(false);sync();}
  function action(a){
   if(a==="close"){close();return;}if(!open||open.result)return;

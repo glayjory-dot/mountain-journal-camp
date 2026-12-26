@@ -205,7 +205,7 @@ body.play-focus-body{overflow:hidden}
 /* V1.9.0 — independently animated NPC and ecology markers inside the same world coordinates. */
 .eco-markers{z-index:8}.eco-marker{background:#2d5145eb;border-color:#d1d6a0;min-height:28px;isolation:isolate}.eco-marker[data-kind=litter]{background:#4e5e3d}.eco-marker[data-kind=memory]{background:#7c5c2e;border-color:#f9dea5}
 .eco-actor{pointer-events:none;position:absolute;left:50%;bottom:calc(100% - 5px);width:44px;height:44px;transform:translateX(-50%);border-radius:50%;background-image:url("./assets/ecology-atlas.webp");background-size:400% 200%;background-color:#f6f4e9;border:1px solid #faf1d2;box-shadow:0 3px 10px #18281c55}
-.eco-marker[data-kind=npc] .eco-actor{width:clamp(42px,7vw,82px);height:clamp(58px,10vw,114px);bottom:calc(100% - 2px);border:0;box-shadow:none;border-radius:0;background:transparent url("./assets/traveler-atlas.webp") 50% 0%/500% 400% no-repeat;filter:sepia(.28) hue-rotate(153deg) saturate(.85) drop-shadow(0 2px 3px #13271988)}
+.eco-marker[data-kind=npc] .eco-actor{width:clamp(42px,7vw,82px);height:clamp(58px,10vw,114px);bottom:calc(100% - 2px);border:0;box-shadow:none;border-radius:0;background:transparent var(--eco-npc-atlas,url("./assets/traveler-atlas.webp")) 50% 0%/500% 400% no-repeat;filter:drop-shadow(0 2px 3px #13271988)}
 .eco-marker[data-kind=npc][data-walk=left] .eco-actor{transform:translateX(-50%) scaleX(-1)}
 .eco-marker[data-kind=npc][data-beat="1"] .eco-actor{background-position:50% 33.333%}
 .eco-marker[data-kind=npc][data-beat="0"] .eco-actor{background-position:50% 66.666%}
@@ -225,8 +225,8 @@ body.play-focus-body{overflow:hidden}
 .eco-dialog-head small{display:block;font-size:.72rem;color:#d9e4c9}.eco-dialog-head strong{display:block;font-size:1.1rem}
 .eco-dialog-head button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#365443;border:1px solid #6d8c6f;font-size:1.25rem}
 .eco-dialog-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin:14px 0}
-.eco-card-art{aspect-ratio:1;max-height:360px;width:100%;background-color:#f6f4e9;background-image:url("./assets/ecology-atlas.webp");background-size:400% 200%;background-repeat:no-repeat;border:1px solid #dbd5c3;border-radius:12px}
-.eco-card-art.eco-npc{background-image:url("./assets/traveler-atlas.webp");background-size:500% 400%;background-position:0% 0%;background-color:#e1e9d9}
+.eco-card-art{aspect-ratio:1;width:min(100%,360px);margin:auto;background-color:#f6f4e9;background-image:url("./assets/ecology-atlas.webp");background-size:400% 200%;background-repeat:no-repeat;border:1px solid #dbd5c3;border-radius:12px}
+.eco-card-art.eco-npc{aspect-ratio:160/220;width:min(100%,230px);background-image:var(--eco-npc-atlas,url("./assets/traveler-atlas.webp"));background-size:500% 400%;background-position:0% 0%;background-color:#e1e9d9}
 .eco-story{background:#eaeedf;border:1px solid #d5dbc6;border-radius:12px;padding:14px;font-size:.95rem}
 .eco-story p{margin:0 0 12px}.eco-choices{display:flex;flex-direction:column;gap:8px}.eco-choices button{min-height:46px}.eco-choices .eco-secondary{color:#2e503c;background:transparent;border-color:#a2b5a0}
 .eco-book-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 4px;border-bottom:1px solid #dddccf}
@@ -236,3 +236,6 @@ body.play-focus-body{overflow:hidden}
 @media(max-width:600px){.eco-actor{width:30px;height:30px}.eco-marker{font-size:.67rem;padding:4px 6px}.eco-overlay{padding:8px}.eco-dialog-body{grid-template-columns:1fr;gap:8px}.eco-card-art{aspect-ratio:1;width:min(100%,190px);margin:auto}.eco-story{padding:11px;font-size:.88rem}}
 @media(orientation:landscape) and (max-height:600px){.eco-overlay{padding:8px}.eco-dialog-body{grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:8px;margin:8px 0}.eco-card-art{width:min(100%,230px);margin:auto}.eco-story{padding:9px}.eco-dialog-head{padding:6px 10px}}
 @media(prefers-reduced-motion:reduce){.eco-marker[data-kind=npc] .eco-actor{background-position:50% 0%}}
+
+@media(max-width:600px){.eco-card-art.eco-npc{width:min(100%,130px)}}
+@media(orientation:landscape) and (max-height:600px){.eco-card-art.eco-npc{width:min(100%,156px)}}

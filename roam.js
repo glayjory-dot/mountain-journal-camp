@@ -152,6 +152,7 @@ function create(opts){
    c.putImageData(data,0,0);const url=canvas.toDataURL("image/webp",.9);paletteCache.set(outfit,url);return url;
   }catch(e){return atlasUrl;}
  }
+ function updateNpcArt(){ $("worldScene")?.style.setProperty("--eco-npc-atlas",'url("'+tintAtlas("blue")+'")'); }
  function updateOutfitArt(){skin.style.backgroundImage='url("'+tintAtlas(prefs.outfit)+'")';}
  function setPose(p){
   if(locked)return;
@@ -164,7 +165,7 @@ function create(opts){
  function importPrefs(raw){prefs=cleanPrefs(raw);savePrefs();updateOutfitArt();syncTools();draw();}
  function setDir(dx,dy){if(Math.hypot(dx*RATIO,dy)>.001)dir=direction(dx,dy);}
  // Keep the original image visible until the optimized sprite atlas has loaded.
- if(typeof Image==="function"){const img=new Image();img.onload=()=>{atlasImage=img;updateOutfitArt();sprite.dataset.atlas="ready";};img.src=atlasUrl;}else sprite.dataset.atlas="ready";
+ if(typeof Image==="function"){const img=new Image();img.onload=()=>{atlasImage=img;updateOutfitArt();updateNpcArt();sprite.dataset.atlas="ready";};img.src=atlasUrl;}else sprite.dataset.atlas="ready";
  syncTools();
  const raf=typeof root.requestAnimationFrame==="function"?root.requestAnimationFrame.bind(root):null;
  const zoneNames={camp:"營地",trail:"自然步道",view:"觀景區"};
