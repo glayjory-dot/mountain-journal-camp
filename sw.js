@@ -1,7 +1,7 @@
 /* This cache and worker are limited to the mountain-journal-camp repository. */
 const PREFIX="mountain-journal-camp-";
-const CACHE=PREFIX+"v1.7.0-1";
-const FILES=["./","./index.html","./visual.css?v=1700","./visual.js?v=1700","./manifest.webmanifest","./roam.js?v=1700","./assets/camp.webp","./assets/forest-trail.webp","./assets/forest-view.webp","./assets/coast-trail.webp","./assets/coast-view.webp","./assets/alpine.webp","./assets/south.webp","./assets/east.webp","./assets/sea.webp","./assets/traveler.webp","./assets/traveler-atlas.webp","./assets/gear-atlas.webp","./assets/icon-192.png","./assets/icon-512.png"];
+const CACHE=PREFIX+"v1.7.1-1";
+const FILES=["./","./index.html","./visual.css?v=1701","./visual.js?v=1701","./manifest.webmanifest","./roam.js?v=1701","./assets/camp.webp","./assets/forest-trail.webp","./assets/forest-view.webp","./assets/coast-trail.webp","./assets/coast-view.webp","./assets/alpine.webp","./assets/south.webp","./assets/east.webp","./assets/sea.webp","./assets/traveler.webp","./assets/traveler-atlas.webp","./assets/gear-atlas.webp","./assets/icon-192.png","./assets/icon-512.png"];
 self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(FILES.map(x=>new Request(x,{cache:"reload"})));await self.skipWaiting();})()));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(PREFIX)&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener("fetch",e=>{

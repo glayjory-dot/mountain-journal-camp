@@ -113,11 +113,6 @@ section,.life-card,.gear-card{border-radius:14px!important;box-shadow:0 3px 9px 
 .traveler[data-atlas="ready"] .traveler-fallback{display:none}
 .traveler[data-atlas="ready"] .traveler-shadow{width:60%;left:20%;height:6%}
 .traveler[data-pose="sleep"] .traveler-shadow{width:85%;left:7.5%}
-.traveler-skin::after{content:"";position:absolute;inset:0;background:inherit;display:none;clip-path:polygon(15% 29%,85% 29%,85% 61%,15% 61%)}
-.traveler[data-outfit="blue"] .traveler-skin::after{display:block;filter:hue-rotate(150deg) saturate(.75)}
-.traveler[data-outfit="rust"] .traveler-skin::after{display:block;filter:hue-rotate(-34deg) saturate(1.35)}
-.traveler:is([data-pose="sit"],[data-pose="crouch"]) .traveler-skin::after{clip-path:polygon(15% 48%,85% 48%,85% 75%,15% 75%)}
-.traveler[data-pose="sleep"] .traveler-skin::after{clip-path:polygon(24% 70%,73% 70%,73% 95%,24% 95%)}
 .roam-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;background:#263e2f;color:#e7efd9;border-top:1px solid #8b9d785c}
 .roam-tools button,.roam-tools select{margin:0;min-height:36px;width:auto;padding:5px 8px;border-radius:8px;border:1px solid #93ae84;background:#3b6148;color:#fff6de;font-weight:700;line-height:1.2;font-size:.77rem}
 .roam-tools button:disabled{opacity:.4}.roam-tools button[aria-pressed="true"]{background:#e3b56c;color:#253d2d;border-color:#f5dba6}

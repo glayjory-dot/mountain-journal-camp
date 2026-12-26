@@ -96,7 +96,8 @@ function create(opts){
  const stage=$("scenePicture"),layer=$("worldLayer"),sprite=$("traveler"),target=$("walkTarget"),markers=$("worldMarkers"),joystick=$("roamJoystick"),knob=$("roamKnob");
  let campId="",art="north",campFile="camp.webp",zone="camp",layout=getLayout(zone,art),pos={...layout.spawn},route=[],last=0,frame=0,jx=0,jy=0,pointer=null,keys=new Set(),focusId="",moving=false,viewW=0,viewH=0,worldW=0,worldH=0,cameraX=0,cameraY=0;
  let prefs=cleanPrefs(null);try{prefs=cleanPrefs(JSON.parse(localStorage.getItem(PREF_KEY)));}catch(e){}
- let pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1;
+ let pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1,atlasImage=null;
+ const paletteCache=new Map(),atlasUrl="./assets/traveler-atlas.webp";
  const skin=$("travelerSkin"),runBtn=$("roamRun"),poseSelect=$("roamPose"),outfitSelect=$("roamOutfit");
  const savePrefs=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(e){}};
  function syncTools(){
@@ -117,17 +118,51 @@ function create(opts){
   skin.style.backgroundPosition=(col*25)+"% "+(row/3*100)+"%";
   skin.style.transform=mirror&&!isPose?"scaleX(-1)":"scaleX(1)";
  }
+ // Runtime palette recoloring is restricted to the torso of each sprite.
+ // Green and olive cloth pixels are selected by hue and saturation; skin, hair,
+ // footwear, and contrast are preserved. No additional image downloads.
+ function tintAtlas(outfit){
+  if(outfit==="olive"||!atlasImage||!document.createElement)return atlasUrl;
+  if(paletteCache.has(outfit))return paletteCache.get(outfit);
+  try{
+   const canvas=document.createElement("canvas");canvas.width=atlasImage.naturalWidth;canvas.height=atlasImage.naturalHeight;
+   const c=canvas.getContext("2d",{willReadFrequently:true});if(!c)return atlasUrl;
+   c.drawImage(atlasImage,0,0);const data=c.getImageData(0,0,canvas.width,canvas.height),pixels=data.data;
+   const cw=canvas.width/5,ch=canvas.height/4;
+   for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+    const row=Math.floor(y/ch),col=Math.floor(x/cw),v=(y%ch)/ch,u=(x%cw)/cw;
+    const torso=row<3?v>.27&&v<.68:col===0||col===1?v>.52&&v<.84:col===2?v>.66&&u>.31&&u<.72:col===3?v>.28&&v<.75:false;
+    if(!torso)continue;
+    const i=(y*canvas.width+x)*4;if(pixels[i+3]<12)continue;
+    const r=pixels[i]/255,g=pixels[i+1]/255,b=pixels[i+2]/255;
+    const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2;
+    if(d<.025||l<.045||l>.77)continue;
+    const sat=d/(1-Math.abs(2*l-1));
+    const hue=60*(max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4);
+    // Soft spectral boundaries avoid a hard tinted rectangle or recolored face.
+    const hueWeight=clamp((hue-37)/9,0,1)*clamp((101-hue)/20,0,1);
+    const weight=hueWeight*clamp((sat-.09)/.13,0,1)*clamp((.77-l)/.16,0,1)*.90;
+    if(weight<.025)continue;
+    const h=outfit==="blue"?202:19,ns=outfit==="blue"?Math.max(.34,sat):Math.max(.39,sat);
+    const chroma=(1-Math.abs(2*l-1))*ns,xx=chroma*(1-Math.abs((h/60)%2-1)),m=l-chroma/2;
+    const rgb=outfit==="blue"?[0,xx,chroma]:[chroma,xx,0];
+    for(let k=0;k<3;k++)pixels[i+k]=Math.round(pixels[i+k]*(1-weight)+(rgb[k]+m)*255*weight);
+   }
+   c.putImageData(data,0,0);const url=canvas.toDataURL("image/webp",.9);paletteCache.set(outfit,url);return url;
+  }catch(e){return atlasUrl;}
+ }
+ function updateOutfitArt(){skin.style.backgroundImage='url("'+tintAtlas(prefs.outfit)+'")';}
  function setPose(p){
   if(!POSES.includes(p))return;stop();pose=p;gait=0;syncTools();draw();
  }
  function stand(){if(pose!=="stand"){pose="stand";syncTools();}}
  function toggleRun(){runMode=!runMode;syncTools();draw();}
- function setOutfit(o){if(!OUTFITS.includes(o))return;prefs.outfit=o;savePrefs();syncTools();draw();}
+ function setOutfit(o){if(!OUTFITS.includes(o))return;prefs.outfit=o;savePrefs();updateOutfitArt();syncTools();draw();}
  function zoomBy(d){prefs.zoom=clamp(prefs.zoom+Math.sign(d),0,ZOOMS.length-1);savePrefs();syncTools();draw();}
- function importPrefs(raw){prefs=cleanPrefs(raw);savePrefs();syncTools();draw();}
+ function importPrefs(raw){prefs=cleanPrefs(raw);savePrefs();updateOutfitArt();syncTools();draw();}
  function setDir(dx,dy){if(Math.hypot(dx*RATIO,dy)>.001)dir=direction(dx,dy);}
  // Keep the original image visible until the optimized sprite atlas has loaded.
- if(typeof Image==="function"){const img=new Image();img.onload=()=>{sprite.dataset.atlas="ready";};img.src="./assets/traveler-atlas.webp";}else sprite.dataset.atlas="ready";
+ if(typeof Image==="function"){const img=new Image();img.onload=()=>{atlasImage=img;updateOutfitArt();sprite.dataset.atlas="ready";};img.src=atlasUrl;}else sprite.dataset.atlas="ready";
  syncTools();
  const raf=typeof root.requestAnimationFrame==="function"?root.requestAnimationFrame.bind(root):null;
  const zoneNames={camp:"營地",trail:"自然步道",view:"觀景區"};
