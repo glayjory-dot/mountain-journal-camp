@@ -104,7 +104,7 @@ function create(opts){
    title=d[7];tag="隱藏紀念畫";kind="memory";body=d[8]+" 你取得的是遊戲手帳的手繪紀念，不帶走任何自然物。";choices=btn("sketch",r.secret?"再看一次手繪":"收錄手繪紀念")+btn("close","離開觀景點",true);
   }
   if(open.result){body=open.result+" "+body;choices=btn("close","返回探索");}
-  panel.hidden=false;panel.innerHTML='<div class="eco-dialog-head"><div><small>'+escape(tag)+'</small><strong>'+escape(title)+'</strong></div><button aria-label="關閉探索互動" onclick="ShanlanVisual.ecoAction(&quot;close&quot;)">×</button></div><div class="eco-dialog-body"><div class="eco-card-art eco-'+kind+'" aria-hidden="true"></div><div class="eco-story"><p>'+escape(body)+'</p><div class="eco-choices">'+choices+'</div></div></div>';
+  panel.hidden=false;panel.innerHTML='<div class="eco-dialog-head"><div><small>'+escape(tag)+'</small><strong>'+escape(title)+'</strong></div><button aria-label="關閉探索互動" onclick="ShanlanVisual.ecoAction(&quot;close&quot;)">×</button></div><div class="eco-dialog-body"><div class="eco-card-art eco-'+kind+'" '+(kind==="npc"?'data-npc="1" style="--fx:'+((Object.keys(DATA).indexOf(open.camp)%5)*25)+'%;--fy:'+(Math.floor(Object.keys(DATA).indexOf(open.camp)/5)*100/3)+'%"':'')+' aria-hidden="true"></div><div class="eco-story"><p>'+escape(body)+'</p><div class="eco-choices">'+choices+'</div></div></div>';
  }
  function start(id){const c=opts.context();if(open||c.near!==id||!spots(c.camp,c.zone,c.time,rows).some(s=>s.id===id))return false;
   open={id,camp:c.camp,zone:c.zone,token:c.token,result:""};opts.lock(true);render();$("ecoOverlay").scrollIntoView?.({block:"start",behavior:"instant"});return true;}
