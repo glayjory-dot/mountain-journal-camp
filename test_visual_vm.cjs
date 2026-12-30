@@ -5,7 +5,7 @@ const ids=[...source.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);for(const k of id
 let queue=[],clock=0,frameid=0;function frames(n=1000,dt=16){for(let i=0;i<n&&queue.length;i++){const q=queue;queue=[];clock+=dt;q.forEach(f=>f(clock));}}
 function load(saved={},custom={}){
  Object.assign(store,saved);queue=[];const ctx={requestAnimationFrame:f=>{queue.push(f);return ++frameid},innerHeight:800,document:{getElementById:k=>nodes[k]},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},confirm:()=>true,alert:()=>{},console,navigator:{},location:{protocol:"file:"}};
- Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/explore.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/wild.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
+ Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/explore.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/wild.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/garage.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
 }
 const ctx=load(),run=s=>vm.runInContext(s,ctx),view=()=>run("Phase2Preview.view()"),gear=()=>JSON.parse(store.shanlan_gear_preview_v1),exp=()=>JSON.parse(store.shanlan_phase1_demo_preview);
 assert.equal(view().tab,"map");assert.match(nodes.mapApp.innerHTML,/坪林溪畔新手營地/);
@@ -265,3 +265,28 @@ assert.equal(vm.runInContext('ShanlanWorldUI.exportState().wild.served',reload25
 assert.equal(vm.runInContext('Phase2Preview.view().life.stats.fund',reload25),afterOrder);
 assert.equal(vm.runInContext('ShanlanWorldUI.exportState().work.completed',reload25),1);
 console.log("PASS V2.5: real UI, walk to collection, inventory, cook, meal restoration, order and income, duplicate rejection, existing work and reload.");
+
+// V2.6 real script bridge: garage purchases, rent, route quote, paid trip checkpoint and joystick.
+const r26=s=>vm.runInContext(s,reload25);
+r26('Phase2Preview.tab("travel");ShanlanWorldUI.act("pane:garage")');assert.match(nodes.travelApp.innerHTML,/我的露營機車/);
+const f26=r26('Phase2Preview.view().life.stats.fund');
+r26('ShanlanWorldUI.act("garage:rental");ShanlanWorldUI.act("garage:buy:tool");ShanlanWorldUI.act("garage:pack:tool")');
+assert.equal(r26('Phase2Preview.view().life.stats.fund'),f26-40);
+assert(r26('ShanlanWorldUI.exportState().garage.rental&&ShanlanWorldUI.exportState().garage.packed.includes("tool")'));
+r26('ShanlanWorldUI.act("garage:tour:river");ShanlanWorldUI.act("garageNext")');
+assert.match(nodes.travelApp.innerHTML,/騎機車出發/);
+const fare26=r26('ShanlanWorldEngine.quote(ShanlanWorldUI.exportState(),"camp_pinglin","moto",Phase2Preview.view().life.owned,[]).cost');
+r26('ShanlanWorldUI.act("start")');assert.equal(r26('Phase2Preview.view().life.stats.fund'),f26-40-fare26);
+assert(r26('ShanlanWorldUI.exportState().active.ride.rented'));
+let re26=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});const rr26=s=>vm.runInContext(s,re26);
+assert.equal(rr26('Phase2Preview.view().life.stats.fund'),f26-40-fare26);assert(rr26('ShanlanWorldUI.exportState().active.ride.rented'));
+rr26('ShanlanWorldUI.act("cancel")');assert.equal(rr26('ShanlanWorldUI.exportState().location'),"hub_north");
+nodes.expTerrain=node();nodes.expTerrain.getContext=()=>null;nodes.expJoystick=node();nodes.expJoystick.clientWidth=100;nodes.expJoystick.clientHeight=100;nodes.expJoystickKnob=node();
+rr26('ShanlanWorldUI.act("pane:explore");ShanlanExploreUI.immersive()');assert.match(nodes.travelApp.innerHTML,/class="exp-immersive"/);
+const d26=rr26('(()=>{const p=ShanlanExploreUI.debug().pos,m=ShanlanExploreEngine.map("hub_north");for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]])if(ShanlanExploreEngine.walkable(m,Math.round(p.x)+x,Math.round(p.y)+y))return {x,y,p};})()');
+assert(d26);const ev26={pointerId:1,clientX:50+30*d26.x,clientY:50+30*d26.y,preventDefault(){}};
+nodes.expJoystick.listeners.pointerdown(ev26);frames(55,16);nodes.expJoystick.listeners.pointerup(ev26);frames(40,16);
+const post26=rr26('ShanlanExploreUI.debug().pos');assert(Math.hypot(post26.x-d26.p.x,post26.y-d26.p.y)>.5);
+rr26('ShanlanExploreUI.immersive()');assert(!nodes.travelApp.innerHTML.includes('class="exp-immersive"'));
+assert.equal(rr26('ShanlanWorldUI.exportState().wild.served'),1);
+console.log("PASS V2.6: UI bridge garage, rental quote/purchase, paid-trip reload and cancellation, simulated pointer joystick movement, immersive mode and previous save retention.");
