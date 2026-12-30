@@ -219,3 +219,23 @@ const beforeRoom=r23('Phase2Preview.view().life.stats.fund'),beforeSup=r23('Shan
 r23('ShanlanExploreUI.roomService()');assert.equal(r23('Phase2Preview.view().life.stats.fund'),beforeRoom-16);assert.equal(r23('ShanlanWorldUI.exportState().supplies'),beforeSup+1);
 r23('ShanlanExploreUI.exitRoom();ShanlanWorldUI.act("pane:route")');assert.equal(r23('ShanlanExploreUI.debug().visible'),false);
 console.log("PASS V2.3.0: real UI bridge walking, discovery, lodge, position save/reload, town interior and payment using shared funds; departure preserved.");
+
+// V2.4 real bridge: walk to resident, accept, walk to job location, receive verified funds exactly once.
+r23('ShanlanWorldUI.act("pane:explore")');
+assert.match(nodes.travelApp.innerHTML,/地方生活委託/);
+assert.equal(r23('ShanlanExploreUI.debug().people.length'),3);
+let jobFund=r23('Phase2Preview.view().life.stats.fund'),jobEnergy=r23('Phase2Preview.view().life.stats.energy');
+r23('ShanlanExploreUI.npcAction("keeper")');frames(450,100);r23('ShanlanExploreUI.npcAction("keeper")');
+assert.equal(r23('ShanlanWorldUI.exportState().work.active.role'),"keeper");
+assert.equal(r23('Phase2Preview.view().life.stats.fund'),jobFund);
+r23('ShanlanExploreUI.workFinish()');frames(450,100);r23('ShanlanExploreUI.workFinish()');
+assert.equal(r23('ShanlanWorldUI.exportState().work.completed'),1);
+assert(r23('Phase2Preview.view().life.stats.fund')>jobFund);
+assert.equal(r23('Phase2Preview.view().life.stats.energy'),jobEnergy-8);
+const paid=r23('Phase2Preview.view().life.stats.fund');
+assert.equal(r23('Phase2Preview.worldWork("finish","keeper",{x:5,y:18}).ok'),false);
+assert.equal(r23('Phase2Preview.view().life.stats.fund'),paid);
+const reload24=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+assert.equal(vm.runInContext('ShanlanWorldUI.exportState().work.completed',reload24),1);
+assert.equal(vm.runInContext('Phase2Preview.view().life.stats.fund',reload24),paid);
+console.log("PASS V2.4 live UI bridge: local residents, accept/finish after walking, verified shared funds, stamina, duplicate rejection and persistence.");
