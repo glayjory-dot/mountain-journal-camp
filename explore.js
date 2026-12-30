@@ -109,8 +109,8 @@ function make(camps){
  // Local stewardship contracts. Every payment is derived from canonical world state.
  const roles=[
   {id:"keeper",name:"阿森",title:"營地管理員",jobs:["整理訪客休息區","巡查營地步道","維護木橋環境","清點公共用品"],energy:8,minutes:45,pay:42,color:0},
-  {id:"guide",name:"小晴",title:"山海嚮導",jobs:["繪製景點導覽紀錄","確認步道標示","更新旅人觀景筆記","巡查自然觀察區"],energy:10,minutes:60,pay:54,color:42},
-  {id:"helper",name:"阿岳",title:"補給志工",jobs:["配送地方補給","整理旅人資訊","協助公共區清潔","補充休息站用品"],energy:9,minutes:50,pay:48,color:285}
+  {id:"guide",name:"小晴",title:"山海嚮導",jobs:["繪製景點導覽紀錄","確認步道標示","更新旅人觀景筆記","巡查自然觀察區"],energy:10,minutes:60,pay:54,color:25},
+  {id:"helper",name:"阿岳",title:"補給志工",jobs:["配送地方補給","整理旅人資訊","協助公共區清潔","補充休息站用品"],energy:9,minutes:50,pay:48,color:-26}
  ];
  const workFresh=()=>({schema:1,completed:0,earned:0,xp:0,day:0,today:[],active:null,sites:{},history:[]});
  const dayOf=w=>Math.floor(w.minutes/1440)+1;
@@ -212,7 +212,7 @@ function workPanel(w){
  '<details><summary>職人紀錄與升等</summary><p>100 XP 山林助手 · 300 XP 熟練旅人 · 900 XP 地方經營夥伴 · 2400 XP 山海生活職人。每日最多三件，遊戲跨日後更新。每5件獲1份基地材料，最多40份。</p><div>'+s.history.slice(0,7).map(h=>'<small class="exp-work-log">第 '+h.day+' 日 · '+esc(E.map(h.loc)?.hub?HUB_INFO[h.loc]?.[1]:CAMPS.find(c=>c.id===h.loc)?.name)+' · +$'+h.pay+'</small>').join("")+'</div></details></div>';
 }
 function npcAction(id){
- if(!S.visible||S.room||S.world.stay?.active)return;const n=S.people.find(x=>x.id===id);if(!n)return;
+ if(!S.visible||S.room||S.world.stay?.active)return;const n=S.people.find(x=>x.id===id);if(!n)return;const sc=E.schedule(S.map,S.world.minutes,n.i);if(!sc.points.some(p=>Math.hypot(n.pos.x-p.x,n.pos.y-p.y)<=1)){S.npcFocus=null;S.note="同好正在前往新的工作區域，稍後再尋找。";note();return;}
  if(Math.hypot(n.pos.x-S.pos.x,n.pos.y-S.pos.y)>1.25||S.trail.length){S.npcFocus=id;travelTo(E.nearest(S.map,n.pos.x,n.pos.y),true);S.note="前往 "+E.workOrder(S.world,id).worker+"，抵達後再按交談接案。";note();return;}
  const r=S.callbacks.work("accept",id,{...S.pos});S.npcFocus=null;S.note=r.msg||r.reason;if(r.ok){S.world=r.state;S.callbacks.redraw();}else note();
 }
@@ -256,7 +256,7 @@ function terrain(){
    ellipse(g,0,0,37,27,water?"#a4c3af70":"#dac7a45e");
    g.fillStyle=color;g.fillRect(-30,-h/2+2,60,h-4);ellipse(g,0,0,34,h*.53,color);
    if(same(x-1,y))g.fillRect(-34,-h*.43,34,h*.86);if(same(x+1,y))g.fillRect(0,-h*.43,34,h*.86);
-   if(same(x,y-1))g.fillRect(-29,-h/2-1,58,h/2+2);if(same(x,y+1))g.fillRect(-29,0,58,h/2+1);
+   if(same(x,y-1))g.fillRect(-29,-h/2-1,58,h/2+2);if(same(x,y+1))g.fillRect(-29,0,58,h/2+1);for(const dx of [-1,1])for(const dy of [-1,1])if(same(x+dx,y)&&same(x,y+dy)&&same(x+dx,y+dy))g.fillRect(dx>0?28:-33,dy>0?h/2-3:-h/2-1,5,4.5);
    if(water){for(let j=0;j<6;j++){g.strokeStyle=j%2?"#d6ece84d":"#1b526644";g.lineWidth=j%2?.8:1.5;g.beginPath();const a=hash(x+j,y,k)*40-20,py=hash(x,y+j,k)*34-17;g.moveTo(a,py);g.quadraticCurveTo(a+7,py+1.5,a+15+j,py);g.stroke();}}
    else if(bridge){g.fillStyle="#785c43";for(let i=-31;i<=31;i+=8)g.fillRect(i,-h/2,1.3,h);g.fillStyle="#d4b48b";g.fillRect(-32,-h/2,64,3);g.fillRect(-32,h/2-3,64,3);}
    else for(let i=0;i<34;i++){const px=hash(x+i*5,y+i,k)*56-28,py=hash(x+i,y+i*7,k+9)*39-19;ellipse(g,px,py,.7+hash(x+i,y)*2,.65,i%3?"#e7d3aa6c":"#776b4b3b");}
@@ -325,7 +325,7 @@ function frame(t){S.raf=0;if(!S.visible||S.room)return;const dt=S.last?Math.max(
  if(t-S.lastDraw>=32||S.dirty){draw();S.lastDraw=t;}if(S.trail.length||S.hold||S.keys.size||el("expTerrain")?.getContext)loop();else S.last=0;
 }
 function loop(){if(S.visible&&!S.room&&!S.raf&&typeof requestAnimationFrame==="function"&&!document.hidden&&(S.trail.length||S.hold||S.keys.size||el("expTerrain")?.getContext))S.raf=requestAnimationFrame(frame);}
-function updateWorkButtons(){const w=S.world?.work;if(!w)return;for(const n of S.people){const b=el("expNpc"+n.id);if(b&&!b.disabled)b.textContent=Math.hypot(n.pos.x-S.pos.x,n.pos.y-S.pos.y)<1.25&&!S.trail.length?"交談接案":"尋找同好";}const a=w.active,p=a&&S.map.spots.find(x=>x.id===a.target),b=el("expWorkFinish");if(b&&p)b.textContent=Math.hypot(p.x-S.pos.x,p.y-S.pos.y)<=1.25&&!S.trail.length?"完成委託":"前往工作地點";}
+function updateWorkButtons(){const w=S.world?.work;if(!w)return;for(const n of S.people){const b=el("expNpc"+n.id);if(b&&!b.disabled){const label=Math.hypot(n.pos.x-S.pos.x,n.pos.y-S.pos.y)<1.25&&!S.trail.length?"交談接案":"尋找同好";if(b.textContent!==label)b.textContent=label;}}const a=w.active,p=a&&S.map.spots.find(x=>x.id===a.target),b=el("expWorkFinish");if(b&&p)b.textContent=Math.hypot(p.x-S.pos.x,p.y-S.pos.y)<=1.25&&!S.trail.length?"完成委託":"前往工作地點";}
 function checkpoint(){if(!S.visible||!S.pos||!S.callbacks)return;const p=E.nearest(S.map,S.pos.x,S.pos.y),k=p.x+","+p.y;if(k===S.savedKey)return;const r=S.callbacks.position(p);if(r?.ok){S.savedKey=k;S.world=r.state;}}
 function stop(){if(S.raf&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(S.raf);S.raf=0;S.last=0;S.lastDraw=0;S.trail=[];S.hold=null;S.npcFocus=null;S.keys.clear();}
 function focus(id){if(S.room)return;const p=S.map?.spots.find(p=>p.id===id);if(p)travelTo(p);}

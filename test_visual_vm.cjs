@@ -224,14 +224,14 @@ console.log("PASS V2.3.0: real UI bridge walking, discovery, lodge, position sav
 r23('ShanlanWorldUI.act("pane:explore")');
 assert.match(nodes.travelApp.innerHTML,/地方生活委託/);
 assert.equal(r23('ShanlanExploreUI.debug().people.length'),3);
-let jobFund=r23('Phase2Preview.view().life.stats.fund'),jobEnergy=r23('Phase2Preview.view().life.stats.energy');
+let oldCounter=nodes.headMood.textContent;let jobFund=r23('Phase2Preview.view().life.stats.fund'),jobEnergy=r23('Phase2Preview.view().life.stats.energy');
 r23('ShanlanExploreUI.npcAction("keeper")');frames(450,100);r23('ShanlanExploreUI.npcAction("keeper")');
 assert.equal(r23('ShanlanWorldUI.exportState().work.active.role'),"keeper");
 assert.equal(r23('Phase2Preview.view().life.stats.fund'),jobFund);
 r23('ShanlanExploreUI.workFinish()');frames(450,100);r23('ShanlanExploreUI.workFinish()');
 assert.equal(r23('ShanlanWorldUI.exportState().work.completed'),1);
 assert(r23('Phase2Preview.view().life.stats.fund')>jobFund);
-assert.equal(r23('Phase2Preview.view().life.stats.energy'),jobEnergy-8);
+assert.equal(r23('Phase2Preview.view().life.stats.energy'),jobEnergy-8);assert.equal(nodes.headMood.textContent,oldCounter);
 const paid=r23('Phase2Preview.view().life.stats.fund');
 assert.equal(r23('Phase2Preview.worldWork("finish","keeper",{x:5,y:18}).ok'),false);
 assert.equal(r23('Phase2Preview.view().life.stats.fund'),paid);
