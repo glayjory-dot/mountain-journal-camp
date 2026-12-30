@@ -38,7 +38,7 @@ const MIME={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=u
  await tap("機旅車庫");await page.locator(".moto-garage-head").scrollIntoViewIfNeeded();await page.screenshot({path:"/tmp/shanlan260-garage.png"});assert.equal((await state()).garage.tour.step,1);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  // Ensure all PWA assets were populated and offline launch loads new UI.
- await page.waitForFunction(async()=>{const k=await caches.keys();return k.includes("mountain-journal-camp-v2.6.0-1")&&(await (await caches.open("mountain-journal-camp-v2.6.0-1")).keys()).length>=43;});
+ await page.waitForFunction(async()=>{const k=await caches.keys();return k.includes("mountain-journal-camp-v2.6.0-2")&&(await (await caches.open("mountain-journal-camp-v2.6.0-2")).keys()).length>=43;});
  await page.reload();await page.waitForFunction(()=>window.ShanlanWorldUI);await ctx.setOffline(true);await page.reload();await page.waitForFunction(()=>window.ShanlanWorldUI);assert.equal((await state()).garage.tour.step,1);assert((await state()).garage.packed.includes("tool"));await ctx.setOffline(false);
  assert.deepEqual(errors,[]);console.log("PASS: 390px touch browser, rental & packing, no double fee on reload, actual ride controls and route progress, full viewport, touch joystick and offline reload, no JS errors.");
  }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});
