@@ -5,7 +5,7 @@ const ids=[...source.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);for(const k of id
 let queue=[],clock=0,frameid=0;function frames(n=1000,dt=16){for(let i=0;i<n&&queue.length;i++){const q=queue;queue=[];clock+=dt;q.forEach(f=>f(clock));}}
 function load(saved={},custom={}){
  Object.assign(store,saved);queue=[];const ctx={requestAnimationFrame:f=>{queue.push(f);return ++frameid},innerHeight:800,document:{getElementById:k=>nodes[k]},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},confirm:()=>true,alert:()=>{},console,navigator:{},location:{protocol:"file:"}};
- Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
+ Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/explore.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
 }
 const ctx=load(),run=s=>vm.runInContext(s,ctx),view=()=>run("Phase2Preview.view()"),gear=()=>JSON.parse(store.shanlan_gear_preview_v1),exp=()=>JSON.parse(store.shanlan_phase1_demo_preview);
 assert.equal(view().tab,"map");assert.match(nodes.mapApp.innerHTML,/坪林溪畔新手營地/);
@@ -190,3 +190,32 @@ assert.equal(sxr('Phase2Preview.view().life.stats.fund'),afterNight);
 assert(sxr('ShanlanWorldUI.exportState().stay.kit.includes("canopy")'));
 sxr('Phase2Preview.tab("base")');assert.match(nodes.baseApp.innerHTML,/山嵐基地/);
 console.log("PASS: V2.2.0 actual JS UI bridge, V2.1→V2.2 persistence, campsite transactions, placement, consumption, night, lock on departure, reload, cleanup, badge to base.");
+
+// V2.3.0 actual bridge, walkable terrain discovery, room entry, shared services and save compatibility.
+sxr('Phase2Preview.tab("travel");ShanlanWorldUI.act("pane:explore")');assert.match(nodes.travelApp.innerHTML,/山海漫遊/);
+assert.equal(sxr('ShanlanExploreEngine.total'),120);
+let iniMood=sxr('Phase2Preview.view().life.stats.mood');
+sxr('ShanlanExploreUI.focus("bridge")');frames(450,100);
+assert.equal(sxr('ShanlanExploreUI.debug().near'),"bridge");
+sxr('ShanlanExploreUI.interact()');assert.equal(sxr('ShanlanWorldUI.exportState().explore.found.camp_pinglin.length'),1);
+assert.equal(sxr('Phase2Preview.view().life.stats.mood'),Math.min(100,iniMood+3));
+sxr('ShanlanExploreUI.focus("lodge")');frames(450,100);
+assert.equal(sxr('ShanlanExploreUI.debug().near'),"lodge");
+sxr('ShanlanExploreUI.interact()');assert.equal(sxr('ShanlanExploreUI.debug().room'),"lodge");
+assert.equal(sxr('ShanlanWorldUI.exportState().explore.found.camp_pinglin.length'),2);
+sxr('ShanlanExploreUI.exitRoom()');assert.equal(sxr('ShanlanExploreUI.debug().room'),null);
+const persistedExplore=sxr('ShanlanWorldUI.exportState().explore');
+assert.equal(persistedExplore.positions.camp_pinglin.x,sxr('ShanlanExploreEngine.map("camp_pinglin").spots.find(p=>p.id==="lodge").x'));
+const roamReload=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+const r23=s=>vm.runInContext(s,roamReload);
+r23('Phase2Preview.tab("travel");ShanlanWorldUI.act("pane:explore")');
+assert.equal(r23('ShanlanWorldUI.exportState().explore.found.camp_pinglin.length'),2);
+assert.equal(r23('ShanlanWorldUI.exportState().explore.positions.camp_pinglin.x'),persistedExplore.positions.camp_pinglin.x);
+r23('ShanlanWorldUI.act("pane:route");ShanlanWorldUI.plan("hub_north");ShanlanWorldUI.act("start");ShanlanWorldUI.act("drive:go")');
+frames(240,100);assert.equal(r23('ShanlanWorldUI.exportState().location'),"hub_north");
+r23('ShanlanWorldUI.act("pane:explore");ShanlanExploreUI.focus("market")');frames(450,100);
+assert.equal(r23('ShanlanExploreUI.debug().near'),"market");r23('ShanlanExploreUI.interact();ShanlanExploreUI.roomCounter()');
+const beforeRoom=r23('Phase2Preview.view().life.stats.fund'),beforeSup=r23('ShanlanWorldUI.exportState().supplies');
+r23('ShanlanExploreUI.roomService()');assert.equal(r23('Phase2Preview.view().life.stats.fund'),beforeRoom-16);assert.equal(r23('ShanlanWorldUI.exportState().supplies'),beforeSup+1);
+r23('ShanlanExploreUI.exitRoom();ShanlanWorldUI.act("pane:route")');assert.equal(r23('ShanlanExploreUI.debug().visible'),false);
+console.log("PASS V2.3.0: real UI bridge walking, discovery, lodge, position save/reload, town interior and payment using shared funds; departure preserved.");

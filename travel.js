@@ -13,6 +13,7 @@ const POINTS=[{id:"market",name:"地方補給店",x:19,y:67},{id:"inn",name:"旅
 const CAMP_POS={camp_pinglin:[73,17],camp_shimen:[63,5],camp_lala:[63,24],camp_hsinchu:[48,24],camp_taian:[43,34],camp_ershui:[31,49],camp_sunmoon:[49,53],camp_qingjing:[59,43],camp_hehuanshan:[65,37],camp_alishan:[44,63],camp_namaxia:[40,70],camp_kenting:[40,94],camp_yilan:[77,23],camp_taroko:[80,44],camp_ruisui:[70,64],camp_chihpen:[56,82],camp_penghu:[13,49],camp_liuqiu:[22,85],camp_green:[84,81],camp_lanyu:[84,94]};
 const NPC=/^camp_[a-z]+$/;
 function make(camps){
+ const exploreEngine=typeof module!=="undefined"&&module.exports?require("./explore.js").make(camps):root.ShanlanExploreEngine;
  const stayEngine=typeof module!=="undefined"&&module.exports?require("./stay.js").make(camps):root.ShanlanStayEngine;
  const nodes=[...HUBS.map(h=>({...h,kind:"hub"})),...camps.map(c=>({...c,kind:"camp",x:(CAMP_POS[c.id]||[50,50])[0],y:(CAMP_POS[c.id]||[50,50])[1]}))],by=Object.assign(Object.create(null),Object.fromEntries(nodes.map(n=>[n.id,n])));
  const edges=[],add=(a,b,kind,len)=>edges.push({id:[a,b].sort().join("~"),a,b,kind,len});
@@ -21,7 +22,7 @@ function make(camps){
  const edgeBy=Object.assign(Object.create(null),Object.fromEntries(edges.map(e=>[e.id,e]))),adj=id=>edges.filter(e=>e.a===id||e.b===id).map(e=>({edge:e,to:e.a===id?e.b:e.a}));
  const edge=(a,b)=>edgeBy[[a,b].sort().join("~")];
  function path(a,b){if(!by[a]||!by[b])return null;const q=[[a]],seen=new Set([a]);while(q.length){const p=q.shift(),x=p.at(-1);if(x===b)return p;for(const n of adj(x)){if(!seen.has(n.to)){seen.add(n.to);q.push([...p,n.to]);}}}return null;}
- const fresh=()=>({schema:1,location:"hub_north",minutes:480,supplies:2,visited:["hub_north"],checked:[],records:{},companions:[],journal:[],active:null,stay:stayEngine?.fresh()||null});
+ const fresh=()=>({schema:1,location:"hub_north",minutes:480,supplies:2,visited:["hub_north"],checked:[],records:{},companions:[],journal:[],active:null,stay:stayEngine?.fresh()||null,explore:exploreEngine?.fresh()||null,roadViews:[]});
  const validComp=x=>typeof x==="string"&&NPC.test(x)&&by[x]?.kind==="camp";
  const modes=e=>e.kind==="ferry"?["ferry"]:["transit","moto","car","camper"];
  const unique=(v,allowed,limit)=>[...new Set((Array.isArray(v)?v:[]).filter(allowed))].slice(0,limit);
@@ -40,6 +41,7 @@ function make(camps){
    const gateCount=gates(e).filter(g=>g.at<=a.dist).length;
    s.active={from:s.location,to:a.to,edge:e.id,mode:a.mode,dist:clamp(a.dist,0,e.len-.001),speed:0,lane:num(a.lane,0,2,1),targetLane:num(a.targetLane,0,2,1),x:Number.isFinite(a.x)?clamp(a.x,0,2):1,cruise:false,cautious:false,score:num(a.score,0,100,100),gate:gateCount,buddies:unique(a.buddies,validComp,2),rest:a.rest===true,weather:["clear","rain","fog"].includes(a.weather)?a.weather:"clear"};
   }
+  s.roadViews=unique(x.roadViews,k=>typeof k==="string"&&!!edgeBy[k],edges.length);s.explore=exploreEngine?.normalize(x.explore)||null;
   s.stay=stayEngine?.normalize(x.stay,s.location,!!s.active,s.minutes)||null;
   return s;
  }
@@ -93,8 +95,15 @@ function make(camps){
   else return{ok:false,reason:"無效操作"};
   next.minutes=Math.min(10000000,next.minutes);return{ok:true,state:next,effect};
  }
+ function scenic(s,a){
+  const e=edgeBy[a?.edge],self=a&&!["transit","ferry"].includes(a.mode);if(!e||s.active?.edge!==a.edge||s.active?.mode!==a.mode||a.from!==s.location||a.to!==s.active.to)return{ok:false,reason:"尚未出發"};
+  if(s.roadViews.includes(e.id))return{ok:false,reason:"此路段景觀已收錄"};
+  if(!Number.isFinite(a.dist)||Math.abs(a.dist-e.len*.5)>e.len*.095)return{ok:false,reason:"請接近中段景觀休憩點"};
+  if(self&&(a.speed>.4||a.cruise))return{ok:false,reason:"請先煞車停妥，再拍照"};
+  return {ok:true,state:{...s,active:{...a},roadViews:[...s.roadViews,e.id]},effect:{mood:3}};
+ }
  function stamps(s){return edges.filter(e=>modes(e).some(m=>(s.records[recordKey(e,m)]?.best||0)>=80)).length;}
- return {nodes,by,edges,edgeBy,modes,adj,edge,path,fresh,normalize,climate,quote,start,gates,control,tick,finish,cancel,service,stamps,recordKey};
+ return {nodes,by,edges,edgeBy,modes,adj,edge,path,fresh,normalize,climate,quote,start,gates,control,tick,finish,cancel,service,scenic,stamps,recordKey};
 }
 root.ShanlanWorldFactory=make;
 if(typeof module!=="undefined"&&module.exports){module.exports={make,HUBS,MODES,POINTS};return;}
@@ -135,28 +144,51 @@ function localPanel(){
   if(point==="station")actions+=button("規劃下一站","pane:route",false,"primary");
   if(point==="board")actions+='<div class="journey-local-note">小鎮印章 '+S.checked.filter(k=>k.startsWith(n.id+"|")).length+'/4。收錄全部據點，自由旅行紀錄更完整。</div>';
  }else actions='<div class="journey-site-actions">'+button(S.stay?.active?"返回住宿營位":"多日露營生活","pane:stay",false,"primary")+button("進入原有營地探索","camp")+(!S.stay?.active?button("營地休息（體力+20）","rest"):"")+'</div>';
- return scene+actions+(!S.stay?.active?'<div class="journey-site-actions">'+button("使用補給（體力+15）","eat",S.supplies===0||view().life.stats.energy>=100)+button("等待3小時","wait")+'</div>'+button("選擇下一站","pane:route",false,"primary"):"<p class=journey-muted>住宿中：請先撤營再出發。</p>");
+ return scene+button("進入大型區域漫遊","pane:explore",false,"primary")+actions+(!S.stay?.active?'<div class="journey-site-actions">'+button("使用補給（體力+15）","eat",S.supplies===0||view().life.stats.energy>=100)+button("等待3小時","wait")+'</div>'+button("選擇下一站","pane:route",false,"primary"):"<p class=journey-muted>住宿中：請先撤營再出發。</p>");
+}
+function roadGallery(){
+ return '<details class="exp-book"><summary>路途明信片 '+S.roadViews.length+' / '+E.edges.length+'</summary><div class="road-postcards">'+E.edges.map(e=>{const found=S.roadViews.includes(e.id),n=E.by[e.b];return '<article class="road-postcard '+(found?"collected":"locked")+'"><div class="road-card-art" '+(found?'style="background-image:url(./assets/'+backdrop(n)+')"':"")+'></div><strong>'+escape(name(e.a))+' ↔ '+escape(name(e.b))+'</strong><small>'+(found?"已收錄":e.kind==="ferry"?"搭船途中待收錄":"旅途中待收錄")+'</small></article>';}).join("")+'</div></details>';
 }
 function journalPanel(){
  const cs=team(),buddies=cs.length?cs.map(id=>button(npc(id)+(S.companions.includes(id)?" ✓ 同行":" 邀請"),"buddy:"+id,false,S.companions.includes(id)?"selected":"")).join(""):'<p class="journey-muted">先在山嵐基地完成故事、招募團隊，才能邀請最多2位露友同行。</p>';
- return '<h3>營地生活</h3><p class="journey-muted">已收錄 '+(root.ShanlanStayEngine?.count(S.stay||root.ShanlanStayEngine.fresh())||0)+' / 140 生活認證。抵達營地後可展開多日露營。</p><h3>同行露友</h3><div class="journey-site-actions">'+buddies+'</div><p class="journey-muted">每位同行隊友可降低本次路段1點體力消耗。</p><h3>旅行手帳</h3><div class="journey-counts"><span>到訪 '+S.visited.length+'/'+E.nodes.length+'</span><span>城鎮據點 '+S.checked.length+'/20</span><span>道路認證 '+E.stamps(S)+'/'+E.edges.length+'</span></div><div class="journey-log">'+(S.journal.length?S.journal.map(r=>'<article><strong>'+escape(name(r.from))+' → '+escape(name(r.to))+'</strong><small>'+MODES[r.mode].name+' · 第 '+(Math.floor(r.minute/1440)+1)+' 日 · '+r.score+' 分'+(r.buddies.length?' · 同行 '+r.buddies.map(npc).join("、"):"")+'</small></article>').join(""):'<p>完成第一段旅行後，自動留下路線紀錄。</p>')+'</div>';
+ return '<h3>營地生活</h3><p class="journey-muted">已收錄 '+(root.ShanlanStayEngine?.count(S.stay||root.ShanlanStayEngine.fresh())||0)+' / 140 生活認證。抵達營地後可展開多日露營。</p><h3>山海地標與交通明信片</h3><p class="journey-muted">地標 '+root.ShanlanExploreEngine.count(root.ShanlanExploreEngine.normalize(S.explore))+' / '+root.ShanlanExploreEngine.total+' · 路途明信片 '+S.roadViews.length+' / '+E.edges.length+'</p>'+roadGallery()+'<h3>同行露友</h3><div class="journey-site-actions">'+buddies+'</div><p class="journey-muted">每位同行隊友可降低本次路段1點體力消耗。</p><h3>旅行手帳</h3><div class="journey-counts"><span>到訪 '+S.visited.length+'/'+E.nodes.length+'</span><span>城鎮據點 '+S.checked.length+'/20</span><span>道路認證 '+E.stamps(S)+'/'+E.edges.length+'</span></div><div class="journey-log">'+(S.journal.length?S.journal.map(r=>'<article><strong>'+escape(name(r.from))+' → '+escape(name(r.to))+'</strong><small>'+MODES[r.mode].name+' · 第 '+(Math.floor(r.minute/1440)+1)+' 日 · '+r.score+' 分'+(r.buddies.length?' · 同行 '+r.buddies.map(npc).join("、"):"")+'</small></article>').join(""):'<p>完成第一段旅行後，自動留下路線紀錄。</p>')+'</div>';
 }
 function drivePanel(){
  const e=E.edgeBy[trip.edge],isAuto=["transit","ferry"].includes(trip.mode),m=MODES[trip.mode],n=E.by[trip.to],c=E.climate(S,n.id);
- return '<div class="journey-road" data-time="'+c.time+'" data-season="'+c.season+'" data-weather="'+trip.weather+'" style="background-image:url(./assets/'+backdrop(n)+')"><canvas id="journeyRoadCanvas" width="800" height="440" aria-label="移動中的虛構旅程道路"></canvas><div class="journey-light"></div><div class="journey-road-hud"><span>'+escape(m.name)+'</span><span id="journeySpeed">0</span><strong id="journeyScore">100 分</strong></div><div id="journeyVehicle" class="journey-vehicle '+(isAuto?"auto":"")+'" style="--sx:'+((m.sprite||9)%4*100/3)+'%;--sy:'+Math.floor((m.sprite||9)/4)*50+'%">'+(isAuto?(trip.mode==="ferry"?"⛴️":"🚆"):'<span class="base-sprite"></span>')+'</div><div class="journey-road-caption" id="journeyCue"></div></div><div class="journey-progress"><span id="journeyPercent">0%</span><progress id="journeyProgress" max="'+e.len+'" value="'+trip.dist+'"></progress><span>'+escape(name(trip.to))+'</span></div><div class="journey-driving '+(isAuto?"auto":"")+'">'+(!isAuto?button("◀ 左轉","drive:left",false,"steer"):"")+button(isAuto?"繼續搭乘":"油門 / 巡航","drive:go",false,"accelerate")+(!isAuto?button("慢速巡航","drive:slow",false,"slow"):"")+button(isAuto?"暫停旅程":"煞車","drive:brake",false,"brake")+(!isAuto?button("右轉 ▶","drive:right",false,"steer"):"")+'</div>'+(isAuto?button(trip.rest?"休息中 ✓":"旅途中休息","drive:rest",trip.rest,"outline"):'<p class="journey-muted">依提示進入指定車道、提早煞車；超速或未對準會扣安全分。鍵盤 ← →、↑ 油門、↓ 煞車。</p>')+button("中止旅程，返回出發站","cancel",false,"outline")+(trip.buddies.length?'<p class="journey-muted">同行：'+trip.buddies.map(npc).join("、")+'</p>':"");
+ return '<div class="journey-road" data-time="'+c.time+'" data-season="'+c.season+'" data-weather="'+trip.weather+'" style="background-image:url(./assets/'+backdrop(n)+')"><canvas id="journeyRoadCanvas" width="800" height="440" aria-label="移動中的虛構旅程道路"></canvas><div class="journey-light"></div><div class="journey-road-hud"><span>'+escape(m.name)+'</span><span id="journeySpeed">0</span><strong id="journeyScore">100 分</strong></div><div id="journeyVehicle" class="journey-vehicle '+(isAuto?"auto":"")+'" style="--sx:'+((m.sprite||9)%4*100/3)+'%;--sy:'+Math.floor((m.sprite||9)/4)*50+'%">'+(isAuto?(trip.mode==="ferry"?"⛴️":"🚆"):'<span class="base-sprite"></span>')+'</div><div class="journey-road-caption" id="journeyCue"></div></div><div class="journey-progress"><span id="journeyPercent">0%</span><progress id="journeyProgress" max="'+e.len+'" value="'+trip.dist+'"></progress><span>'+escape(name(trip.to))+'</span></div><div class="journey-driving '+(isAuto?"auto":"")+'">'+(!isAuto?button("◀ 左轉","drive:left",false,"steer"):"")+button(isAuto?"繼續搭乘":"油門 / 巡航","drive:go",false,"accelerate")+(!isAuto?button("慢速巡航","drive:slow",false,"slow"):"")+button(isAuto?"暫停旅程":"煞車","drive:brake",false,"brake")+(!isAuto?button("右轉 ▶","drive:right",false,"steer"):"")+'</div>'+(isAuto?button(trip.rest?"休息中 ✓":"旅途中休息","drive:rest",trip.rest,"outline"):'<p class="journey-muted">依提示進入指定車道、提早煞車；超速或未對準會扣安全分。鍵盤 ← →、↑ 油門、↓ 煞車。</p>')+'<div class="drive-extras">'+(!isAuto?'<button id="driveHold" class="drive-hold">按住油門 · 鬆開煞車</button>':'<span class="road-collection">乘客可在中段拍照</span>')+'<button id="roadCollect" class="road-collect" onclick="ShanlanWorldUI.act(&quot;scenic&quot;)">收錄路途明信片</button></div><p class="road-collection" id="roadCollectHint"></p>'+button("中止旅程，返回出發站","cancel",false,"outline")+(trip.buddies.length?'<p class="journey-muted">同行：'+trip.buddies.map(npc).join("、")+'</p>':"");
 }
 function render(){
  const node=$("travelApp");if(!node)return;
  const prev=S.location;S=state();if(S.location!==lastLocation){lastLocation=S.location;avatar=[50,83];point="";anim++;}
  if(!S.active){trip=null;lastFrame=0;}else if(!trip||trip.edge!==S.active.edge||trip.from!==S.active.from||trip.to!==S.active.to)trip={...S.active};
- node.innerHTML='<div class="journey-shell">'+head()+(message?'<div class="journey-note" role="status">'+escape(message)+'</div>':"")+(trip?drivePanel():'<div class="journey-tabs">'+button("自由探索","pane:local",false,pane==="local"?"selected":"")+button("旅行地圖","pane:route",false,pane==="route"?"selected":"")+(E.by[S.location].kind==="camp"?button("多日露營","pane:stay",false,pane==="stay"?"selected":""):"")+button("旅行手帳","pane:journal",false,pane==="journal"?"selected":"")+'</div>'+(pane==="route"?mapPanel():pane==="journal"?journalPanel():pane==="stay"&&E.by[S.location].kind==="camp"?root.ShanlanStayUI.panel(S,E.climate(S),view().life.stats):localPanel()))+'</div>';
- if(trip){updateDrive();if(visible)loop();}
+ node.innerHTML='<div class="journey-shell">'+head()+(message?'<div class="journey-note" role="status">'+escape(message)+'</div>':"")+(trip?drivePanel():'<div class="journey-tabs">'+button("自由探索","pane:local",false,pane==="local"?"selected":"")+button("區域漫遊","pane:explore",false,pane==="explore"?"selected":"")+button("旅行地圖","pane:route",false,pane==="route"?"selected":"")+(E.by[S.location].kind==="camp"?button("多日露營","pane:stay",false,pane==="stay"?"selected":""):"")+button("旅行手帳","pane:journal",false,pane==="journal"?"selected":"")+'</div>'+(pane==="explore"?explorePanel():pane==="route"?mapPanel():pane==="journal"?journalPanel():pane==="stay"&&E.by[S.location].kind==="camp"?root.ShanlanStayUI.panel(S,E.climate(S),view().life.stats):localPanel()))+'</div>';
+ if(trip){bindDriving();updateDrive();if(visible)loop();}else if(pane==="explore"){root.ShanlanExploreUI?.mount();}
+}
+function explorePanel(){
+ const loc=S.location,ex=root.ShanlanExploreEngine;
+ return root.ShanlanExploreUI.panel(S,E.climate(S),view().life.stats,{
+  position(p){const now=state();if(now.location!==loc||now.active)return {ok:false};const r=ex.savePos(now,p);if(r.ok&&!commit(r.state,r.effect))return {ok:false};return r;},
+  discover(id,p,enter){const now=state();if(now.location!==loc||now.active)return {ok:false,reason:"目前不在此區"};const r=ex.discover(now,id,p,enter);if(r.ok&&!commit(r.state,r.effect))return {ok:false,reason:message};return r;},
+  redraw:render,stats:()=>view().life.stats,
+  service(cmd){if(cmd==="stay"||cmd==="route"){act("pane:"+cmd);return;}if(cmd==="gear"){bridge().tab("gear");return;}result(E.service(state(),cmd,view().life.stats,team()),cmd==="buy"?"已購買旅行補給。":"旅店休息完成，體力恢復。");}
+ });
+}
+function bindDriving(){
+ const b=$("driveHold");if(!b?.addEventListener)return;
+ b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);act("drive:go");});
+ for(const k of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(k,()=>{if(trip)act("drive:brake");});
+ b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)act("drive:go");}});
+ b.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(trip)act("drive:brake");}});
 }
 function updateDrive(){
  if(!trip)return;const e=E.edgeBy[trip.edge],g=E.gates(e)[trip.gate],isAuto=["transit","ferry"].includes(trip.mode),wet=trip.weather==="rain"?.8:trip.weather==="fog"?.9:1;
  const set=(id,val)=>{const el=$(id);if(el)el.textContent=val};
  set("journeySpeed","速度 "+Math.round(trip.speed*5));set("journeyScore",trip.score+" 分");set("journeyPercent",Math.floor(trip.dist/e.len*100)+"%");
  const pr=$("journeyProgress");if(pr)pr.value=trip.dist;
+ const collect=$("roadCollect"),seen=S.roadViews.includes(e.id),near=Math.abs(trip.dist-e.len*.5)<=e.len*.095;
+ if(collect){collect.disabled=seen||!near||(!isAuto&&(trip.speed>.4||trip.cruise));collect.textContent=seen?"已收錄 ✓":"收錄路途明信片";}
+ set("roadCollectHint",seen?"本路段明信片已收錄 · "+S.roadViews.length+"/"+E.edges.length:near?(isAuto?"中段景觀已進入拍攝範圍":"中段休憩點：先煞車停妥再拍照"):"中段景觀休憩點位於路程約50%");
+
  set("journeyCue",isAuto?"旅程 "+Math.floor(trip.dist/e.len*100)+"% · "+weatherNames[trip.weather]:g?g.reason+" · "+["左","中","右"][g.lane]+"車道 · 限速 "+Math.floor(g.limit*wet*5)+" · 距檢查點 "+Math.max(0,Math.ceil(g.at-trip.dist)):"即將抵達 · 保持平穩");
  const vehicle=$("journeyVehicle");if(vehicle)vehicle.style.left=(24+trip.x*26)+"%";drawRoad(e,g);
 }
@@ -171,6 +203,7 @@ function drawRoad(e,g){
  const width=z=>24+z*z*w*.91;
  function strip(z1,z2,l1,l2,fill){let x1=center(z1),x2=center(z2),w1=width(z1)/2,w2=width(z2)/2;ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(x1+w1*l1,y(z1));ctx.lineTo(x1+w1*l2,y(z1));ctx.lineTo(x2+w2*l2,y(z2));ctx.lineTo(x2+w2*l1,y(z2));ctx.closePath();ctx.fill();}
  for(let i=0;i<38;i++){const a=i/38,b=(i+1)/38;strip(a,b,-1.09,1.09,(Math.floor(i+trip.dist*.65)%2?"#b9b2a0":"#efe5cf"));strip(a,b,-1,1,(i+Math.floor(trip.dist*.8))%5===0?"#555b58":"#4a514e");if((Math.floor(i+trip.dist*.65)%6)<3){strip(a,b,-.34,-.326,"#f1e7c9");strip(a,b,.326,.34,"#f1e7c9");}}
+ if(!S.roadViews.includes(e.id)&&trip.dist<e.len*.595){const d=e.len*.5-trip.dist,z=clamp(1-d/40,.08,.95);if(d>-e.len*.095){const x=center(z)+width(z)*.51,yy=y(z);ctx.fillStyle="#a2c19b";ctx.fillRect(x,yy-13,Math.max(12,38*z),12);ctx.fillStyle="#f4e8c3";ctx.font="bold "+Math.max(9,17*z)+"px sans-serif";ctx.fillText("景觀",x+2,yy-15);}}
  if(g){const delta=g.at-trip.dist;const z=clamp(1-delta/30,.08,.97),x=center(z)+((g.lane-1)*width(z)/3),yy=y(z),span=width(z)/3*.86;ctx.fillStyle="#f1c96dbe";ctx.fillRect(x-span/2,yy-3,span,6);ctx.strokeStyle="#fff1b9";ctx.lineWidth=2;ctx.strokeRect(x-span/2,yy-3,span,6);}
 }
 function checkpoint(force=false){
@@ -187,7 +220,7 @@ function frame(t){
 }
 function loop(){if(!raf&&typeof requestAnimationFrame==="function"&&visible&&trip&&(trip.cruise||trip.speed>0))raf=requestAnimationFrame(frame);}
 function pause(){if(trip){trip.cruise=false;trip.speed=0;checkpoint(true);}if(raf&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(raf);raf=0;lastFrame=0;}
-function plan(id){if(!E.by[id]||id===S.location){destination=null;}else destination=id;pane="route";render();}
+function plan(id){if(pane==="explore")root.ShanlanExploreUI?.leave();if(!E.by[id]||id===S.location){destination=null;}else destination=id;pane="route";render();}
 function walk(x,y,after=""){
  if(trip||pane!=="local"||E.by[S.location].kind!=="hub")return;
  x=clamp(x,8,94);y=clamp(y,60,94);point="";const id=++anim,start=avatar.slice(),duration=Math.min(850,180+Math.hypot(x-start[0],y-start[1])*9),el=$("journeyAvatar");if(!el)return;
@@ -199,10 +232,11 @@ function walkTo(id){const p=POINTS.find(x=>x.id===id);if(p)walk(p.x,Math.min(94,
 function ground(event){const el=$("journeyTown"),r=el?.getBoundingClientRect?.();if(r&&r.width&&r.height&&E.by[S.location].kind==="hub")walk((event.clientX-r.left)*100/r.width,(event.clientY-r.top)*100/r.height);}
 function act(cmd){
  if(view().tab!=="travel")return;message="";
- if(cmd.startsWith("pane:")&&!trip){root.ShanlanStayUI?.leave();pane=cmd.slice(5);if(pane==="stay"&&E.by[S.location].kind!=="camp")pane="local";anim++;render();return;}
+ if(cmd.startsWith("pane:")&&!trip){if(pane==="explore"&&cmd!=="pane:explore")root.ShanlanExploreUI?.leave();root.ShanlanStayUI?.leave();pane=cmd.slice(5);if(pane==="stay"&&E.by[S.location].kind!=="camp")pane="local";anim++;render();return;}
  if(cmd.startsWith("stay:")&&!trip&&pane==="stay"){root.ShanlanStayUI.act(cmd.slice(5),S,render,action=>{const r=root.ShanlanStayEngine.act(S,action,view().life.stats,E.climate(S));return result(r,r.msg);});return;}
  if(cmd.startsWith("mode:")&&!trip){mode=cmd.slice(5);render();return;}
- if(cmd==="start"&&!trip){const target=E.path(S.location,destination)?.[1];const r=E.start(S,target,mode,view().life.stats,view().life.owned,team());if(r.ok){if(!commit(r.state,r.effect)){render();return;}trip={...S.active};lastFrame=0;lastSave=0;message="旅費已支付。選擇油門或繼續搭乘出發。";render();}else{message=r.reason;render();}return;}
+ if(cmd==="start"&&!trip){root.ShanlanExploreUI?.leave();const target=E.path(S.location,destination)?.[1];const r=E.start(S,target,mode,view().life.stats,view().life.owned,team());if(r.ok){if(!commit(r.state,r.effect)){render();return;}trip={...S.active};lastFrame=0;lastSave=0;message="旅費已支付。選擇油門或繼續搭乘出發。";render();}else{message=r.reason;render();}return;}
+ if(cmd==="scenic"&&trip){const r=E.scenic(S,trip);result(r,"已收錄路途明信片 · 心情+3。");return;}
  if(cmd.startsWith("drive:")&&trip){trip=E.control(trip,cmd.slice(6));if(cmd==="drive:brake"||cmd==="drive:rest")checkpoint(true);updateDrive();loop();return;}
  if(cmd==="cancel"&&trip){if(!confirm("返回原站？已支付旅費不退還。"))return;pause();if(result(E.cancel(S),"已返回原站，旅費不退還。")){trip=null;render();}return;}
  if(trip)return;
@@ -212,13 +246,13 @@ function act(cmd){
  const messages={buy:"已購買補給。",eat:"補給已使用。",inn:"休息完成，體力恢復。",rest:"休息完成，遊戲時間前進3小時。",wait:"時間前進3小時。"};
  result(E.service(S,cmd,view().life.stats,team()),messages[cmd]||"同行名單已更新。");
 }
-function leave(){if(visible&&trip)pause();visible=false;anim++;root.ShanlanStayUI?.leave();}
+function leave(){root.ShanlanExploreUI?.leave();if(visible&&trip)pause();visible=false;anim++;root.ShanlanStayUI?.leave();}
 function open(){if(visible){render();return;}visible=true;S=state();if(S.active)trip={...S.active};render();}
 function sceneClimate(id){const s=state();if(s.location!==id||s.active||E.by[id]?.kind!=="camp")return null;const c=E.climate(s,id);return {time:c.time,label:times[c.time],weather:c.weather,weatherLabel:weatherNames[c.weather],step:"自由旅行 · "+seasons[c.season]+"季",key:"world:"+id+":"+s.minutes};}
 if(typeof document.addEventListener==="function"){
  document.addEventListener("keydown",e=>{if(!visible||view().tab!=="travel"||!trip||["INPUT","SELECT","TEXTAREA","BUTTON"].includes(e.target?.tagName))return;const k={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"go",ArrowDown:"brake"}[e.key];if(k){e.preventDefault();act("drive:"+k);}});
  document.addEventListener("visibilitychange",()=>{if(document.hidden&&visible&&trip)pause();else if(visible&&trip)loop();});
 }
-root.ShanlanWorldUI={open,leave,render,act,plan,ground,walkTo,sceneClimate,exportState:()=>state(),stamps:()=>E.stamps(state()),onImport(){visible=false;anim++;if(raf&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(raf);raf=0;lastFrame=0;S=state();trip=S.active?{...S.active}:null;destination=null;pane=S.stay?.active?"stay":"local";point="";avatar=[50,83];root.ShanlanStayUI?.reset();if(view().tab==="travel")open();}};
+root.ShanlanWorldUI={open,leave,render,act,plan,ground,walkTo,sceneClimate,exportState:()=>state(),stamps:()=>E.stamps(state()),onImport(){visible=false;anim++;if(raf&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(raf);raf=0;lastFrame=0;S=state();trip=S.active?{...S.active}:null;destination=null;pane=S.stay?.active?"stay":"local";point="";avatar=[50,83];root.ShanlanStayUI?.reset();root.ShanlanExploreUI?.reset();if(view().tab==="travel")open();}};
 if(view().tab==="travel")open();
 })(typeof window!=="undefined"?window:globalThis);
