@@ -168,7 +168,7 @@ root.ShanlanExploreFactory=make;
 if(typeof module!=="undefined"&&module.exports){module.exports={make,W,H,ROOMS,BIOMES};return;}
 const E=make(CAMPS);root.ShanlanExploreEngine=E;
 const el=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const S={location:null,map:null,pos:null,trail:[],room:null,rpos:{x:.5,y:.9},target:null,dir:0,frame:0,raf:0,last:0,visible:false,callbacks:null,world:null,climate:null,near:null,note:"",assets:{},zoom:1.12,keys:new Set(),hold:null,clock:0,dirty:true,terrain:null,savedKey:"",people:[],npcFocus:null,camera:null,walkPhase:0,lastDraw:0};
+const S={location:null,map:null,pos:null,trail:[],room:null,rpos:{x:.5,y:.9},target:null,dir:0,frame:0,raf:0,last:0,visible:false,callbacks:null,world:null,climate:null,near:null,note:"",assets:{},zoom:1.12,keys:new Set(),hold:null,clock:0,dirty:true,terrain:null,savedKey:"",people:[],npcFocus:null,camera:null,walkPhase:0,lastDraw:0,wildPane:"harvest"};
 function spriteImage(name){if(S.assets[name])return S.assets[name];if(typeof Image==="undefined")return null;const img=new Image();img.src="./assets/"+name;img.onload=()=>{S.dirty=true;draw();};S.assets[name]=img;return img;}
 function ready(img){return img&&img.complete&&img.naturalWidth>0;}
 function panel(w,c,stats,cb){
@@ -179,8 +179,8 @@ function panel(w,c,stats,cb){
  return '<div class="exp-summary"><div><strong>山海漫遊</strong><span>'+esc(m.caption)+'</span></div><b>'+found.length+'/'+m.spots.length+' 地標</b></div>'+
  '<div id="expOutdoor" '+(S.room?'hidden':'')+'><div class="exp-mapstage" id="expStage"><canvas id="expTerrain" width="960" height="520" aria-label="可自由行走的2.5D探索區域" tabindex="0"></canvas><canvas id="expMini" width="160" height="106" aria-label="區域小地圖"></canvas><div id="expCue" class="exp-cue" role="status">點地面行走，或者使用方向控制</div><div class="exp-zoom"><button onclick="ShanlanExploreUI.zoom(-1)" aria-label="縮小地圖">−</button><button onclick="ShanlanExploreUI.zoom(1)" aria-label="放大地圖">＋</button></div></div>'+
  '<div class="exp-ctrl"><div class="exp-dpad" aria-label="移動控制"><button data-dir="up" aria-label="向上走">▲</button><button data-dir="left" aria-label="向左走">◀</button><button data-dir="down" aria-label="向下走">▼</button><button data-dir="right" aria-label="向右走">▶</button></div><button id="expInteract" class="exp-interact" disabled onclick="ShanlanExploreUI.interact()">靠近地標</button></div>'+
- '<div id="expNote" class="exp-note" role="status">'+esc(S.note||"深色植被、岩石與水域不可通行；沿小徑或木橋移動。")+'</div><div class="exp-landmarks">'+buttons+'</div></div>'+
- '<div id="expRoom" '+(!S.room?'hidden':'')+'></div>'+(!S.room?workPanel(w):'')+
+ '<button id="expWildNear" class="wild-near" hidden onclick="ShanlanExploreUI.wildNearAction()">場景活動</button><div id="expNote" class="exp-note" role="status">'+esc(S.note||"深色植被、岩石與水域不可通行；沿小徑或木橋移動。")+'</div><div class="exp-landmarks">'+buttons+'</div></div>'+
+ '<div id="expRoom" '+(!S.room?'hidden':'')+'></div>'+(!S.room?wildDetails(w,stats)+workPanel(w):'')+
  '<details class="exp-book"><summary>山海地標手帳 '+E.count(s)+' / '+E.total+' · 室內 '+E.roomCount(s)+' / 35</summary><div>'+E.ids.map(id=>{const mm=E.map(id),row=s.found[id]||[],n=CAMPS.find(x=>x.id===id)?.name||HUB_INFO[id]?.[1]||id;return '<article><strong>'+esc(n)+'</strong><span>'+row.length+'/'+mm.spots.length+'</span><small>'+esc(mm.spots.filter(p=>row.includes(p.id)).map(p=>p.name).join("・")||"尚未探索")+'</small></article>';}).join("")+'</div></details>';
 }
 function initPeople(){
@@ -222,17 +222,61 @@ function workFinish(){
  const r=S.callbacks.work("finish",a.role,{...S.pos});S.note=r.msg||r.reason;if(r.ok){S.world=r.state;S.callbacks.redraw();}else note();
 }
 function workCancel(){const r=S.callbacks.work("cancel","",S.pos);S.note=r.msg||r.reason;if(r.ok){S.world=r.state;S.callbacks.redraw();}else note();}
+function wildDetails(w,stats){
+ const W=root.ShanlanWildEngine,D=root.ShanlanWildData;if(!W||!D)return"";const s=W.normalize(w.wild,D.dayOf(w),w.location),sites=W.sites(w.location),k=sites.find(x=>x.kind==="kitchen"),o=W.order(w);
+ const b=(text,cmd,id,disabled=false,style="")=>'<button class="'+style+'" onclick="ShanlanExploreUI.wildAction(\''+cmd+'\',\''+id+'\')" '+(disabled?"disabled":"")+'>'+text+'</button>';
+ const tab=(label,id)=>'<button class="'+(S.wildPane===id?'selected':'outline')+'" onclick="ShanlanExploreUI.wildTab(\''+id+'\')">'+label+'</button>';
+ let body="";
+ if(S.wildPane==="harvest"){
+  body='<div class="wild-locations">'+sites.filter(n=>n.kind!=="kitchen").map(n=>{const inStock=W.stock(s,w.location,n),label=n.kind==="fish"?"下竿":"採集";return '<article><span class="wild-symbol">'+D.icon(n.item)+'</span><div><strong>'+esc(n.label)+'</strong><small>今日剩 '+inStock+'/'+n.max+' '+(n.kind==="fish"?"次 · 體力−5":"次 · 每次2份，體力−4")+'</small></div>'+b('前往 / '+label,n.kind==="fish"?"cast":"gather",n.id,!inStock||!!s.fishing)+'</article>';}).join("")+'</div>';
+  if(s.fishing){const f=s.fishing,n=sites.find(x=>x.id===f.site);body='<div class="wild-fish"><div class="wild-fish-head"><strong>🎣 '+esc(n?.label||"釣魚")+'</strong><small>步驟 '+f.turn+'/9</small></div><div class="wild-meter"><label>魚線張力 <b>'+f.tension+'%</b></label><div class="wild-track tension"><i style="width:'+f.tension+'%"></i></div><small>張力15–82較穩，過緊就放線</small></div><div class="wild-meter"><label>收線進度 <b>'+f.progress+'%</b></label><div class="wild-track"><i style="width:'+f.progress+'%"></i></div></div><div class="wild-fish-btn">'+b("收線","reel","")+b("放線","release","",false,"outline")+b("撈魚","land","",f.progress<100||f.tension<15||f.tension>82)+b("收竿","fishCancel","",false,"outline")+'</div></div>'+body;}
+  body+='<p class="wild-help">在遊戲管理式資源區活動。採集與釣魚次數於遊戲次日刷新。</p>';
+ }else if(S.wildPane==="cook"){
+  body='<div class="wild-kitchen">'+b("走到料理站","focus","kitchen",false,"outline")+'<span>料理站可烹調及供應旅客。</span></div><div class="wild-recipes">'+D.RECIPES.map(r=>{const req=Object.entries(r.req).map(([id,n])=>D.name(id)+'×'+n).join("・")+(r.anyFish?"・任一魚×1":""),n=s.bag[r.id]||0;return '<article><span class="wild-symbol">'+D.icon(r.id)+'</span><div><strong>'+D.name(r.id)+'</strong><small>'+req+'</small><small>體力+'+r.energy+' · 心情+'+r.mood+' · 庫存 '+n+'</small></div><div class="wild-recipe-btn">'+b("製作","cook",r.id,!W.reqFor(s,r)||!!s.fishing)+b("享用","eat",r.id,!n||!!s.fishing,"outline")+'</div></article>';}).join("")+'</div>';
+ }else{
+  const u=W.upgradeQuote(s,w.location),bb=W.biz(s,w.location);body='<div class="wild-order"><div><small>地方旅人供應站</small><strong>料理站 Lv.'+bb.lv+'</strong><span>本區已供應 '+bb.orders+' 件 · 全台累計 '+s.served+' 件</span></div><div class="wild-order-card"><span class="wild-symbol">'+D.icon(o.recipe)+'</span><div><small>今日預訂餐點</small><strong>'+D.name(o.recipe)+'</strong><small>旅費 +$'+o.price+' · 庫存 '+(s.bag[o.recipe]||0)+'</small></div>'+b(o.done?"已交付":"交付訂單","serve",o.recipe,o.done||!s.bag[o.recipe]||!!s.fishing)+'</div>'+(u?'<p>升級 Lv.'+u.lv+'：需 '+u.orders+' 件本區訂單、$'+u.fund+'、建材 '+u.need+'（現有 '+u.materials+'）。升級後每筆訂單報酬提高。</p>'+b("升級料理站","upgrade","kitchen",bb.orders<u.orders||stats.fund<u.fund||u.materials<u.need||!!s.fishing,"outline"):'<p>本區料理站已達最高等級。</p>')+'</div><p class="wild-help">每個地方每日一筆訂單，飯盒、建材與基金均沿用本次旅行紀錄。</p>';
+ }
+ const bags=Object.entries(s.bag).map(([id,n])=>'<span>'+D.icon(id)+' '+D.name(id)+' <b>'+n+'</b></span>').join("")||'<span>尚無資材，先去採集。</span>';
+ return '<section class="wild-panel" id="wildPanel"><div class="wild-top"><div><strong>山野生活</strong><small>採集 '+s.gathered+' 次 · 魚獲 '+s.caught+' 尾 · 料理 '+s.recipes.length+'/8</small></div><b>'+Object.keys(s.business).length+'/25 供應站</b></div>'+
+ '<div class="wild-tabs">'+tab("採集・釣魚","harvest")+tab("料理","cook")+tab("經營","trade")+'</div>'+body+
+ '<details class="wild-bag"><summary>旅人資材袋 · '+Object.values(s.bag).reduce((n,v)=>n+v,0)+' 份</summary><div>'+bags+'</div></details><details class="wild-bag"><summary>技能手帳</summary><div><span>採集 '+D.rank(s.xp.gather)+' · '+s.xp.gather+' XP</span><span>釣魚 '+D.rank(s.xp.fish)+' · '+s.xp.fish+' XP</span><span>料理 '+D.rank(s.xp.cook)+' · '+s.xp.cook+' XP</span><span>營業收入 $'+s.earned+'</span></div></details></section>';
+}
+function wildNear(){return root.ShanlanWildEngine?.sites(S.location).find(n=>Math.hypot(n.x-S.pos.x,n.y-S.pos.y)<=1.25)||null;}
+function wildNearAction(){const n=wildNear();if(!n||S.trail.length)return;if(n.kind==="kitchen"){S.wildPane="cook";S.callbacks.redraw();el("wildPanel")?.scrollIntoView?.({block:"nearest",behavior:"smooth"});}else{S.wildPane="harvest";wildAction(n.kind==="fish"?"cast":"gather",n.id);}}
+function wildTab(id){if(!["harvest","cook","trade"].includes(id)||S.room)return;S.wildPane=id;S.callbacks.redraw();}
+function wildAction(cmd,id){
+ if(!S.visible||S.room||!S.callbacks.wild)return;const W=root.ShanlanWildEngine,sites=W.sites(S.location),k=sites.find(n=>n.id==="kitchen");
+ const point=cmd==="gather"||cmd==="cast"||cmd==="focus"?sites.find(n=>n.id===id):["cook","serve","upgrade"].includes(cmd)?k:["land","release","reel"].includes(cmd)?sites.find(n=>n.id===S.world.wild?.fishing?.site):null;
+ if(point&&(cmd==="focus"||S.trail.length||Math.hypot(point.x-S.pos.x,point.y-S.pos.y)>1.25)){travelTo(point);S.note="前往 "+point.label+"，抵達後再次點選操作。";note();return;}
+ if(S.trail.length)return;
+ const r=S.callbacks.wild(cmd,id,{...S.pos});S.note=r.msg||r.reason;if(r.ok){S.world=r.state;S.callbacks.redraw();}else note();
+}
+function drawWild(g,n){
+ const D=root.ShanlanWildData,W=root.ShanlanWildEngine,s=S.world.wild,xx=n.x*TILE,yy=n.y*TILE*FLAT,im=S.assets["wild-atlas.webp"];
+ ellipse(g,xx+5,yy+2,25,11,"#263e2f45");
+ if(n.kind==="gather"){
+  if(ready(im)&&!["wood","bamboo","stone"].includes(n.item)){const cw=im.naturalWidth/4,ch=im.naturalHeight/4;g.drawImage(im,2*cw,3*ch,cw,ch,xx-36,yy-61,72,72);}
+  else if(n.item==="wood"||n.item==="bamboo"||n.item==="stone"){g.fillStyle=n.item==="stone"?"#82918a":"#97734d";g.fillRect(xx-13,yy-9,26,12);g.fillStyle="#c8bb90";g.fillRect(xx-10,yy-10,20,3);}
+  else{for(let i=0;i<5;i++)ellipse(g,xx+(i-2)*6,yy-12+(i%2)*4,9,8,i%2?"#5c9250":"#7fa460");}
+ }else if(n.kind==="fish"){
+  if(ready(im)){const cw=im.naturalWidth/4,ch=im.naturalHeight/4;g.drawImage(im,3*cw,3*ch,cw,ch,xx-38,yy-68,76,76);}
+  else{g.fillStyle="#946a45";g.fillRect(xx-22,yy-12,44,24);g.strokeStyle="#ead4ac";for(let i=-18;i<21;i+=9){g.beginPath();g.moveTo(xx+i,yy-11);g.lineTo(xx+i,yy+11);g.stroke();}}
+ }else{const a=S.assets["base-atlas.webp"];if(ready(a)){const cw=a.naturalWidth/4,ch=a.naturalHeight/3;g.drawImage(a,cw,ch,cw,ch,xx-47,yy-86,94,94);}else{g.fillStyle="#b39360";g.fillRect(xx-25,yy-27,50,29);}}
+ const label=n.kind==="kitchen"?"料理站":n.kind==="fish"?"釣魚台":D.name(n.item);const available=n.kind==="kitchen"||W.stock(s||W.fresh(),S.location,n)>0;
+ g.textAlign="center";g.font="bold 11px sans-serif";const width=g.measureText(label).width+10;g.fillStyle=available?"#3b665ae8":"#696e65de";g.fillRect(xx-width/2,yy-47,width,16);g.fillStyle="#fff8e1";g.fillText(label,xx,yy-35);ellipse(g,xx,yy+5,5,3,available?"#f5d783":"#a3a69a");
+}
 function drawPerson(g,n){
- const x=n.pos.x*TILE,y=n.pos.y*TILE*FLAT,im=S.assets["traveler-atlas.webp"],r=E.roles[n.i];
+ const atlas=S.assets["wild-atlas.webp"],x=n.pos.x*TILE,y=n.pos.y*TILE*FLAT,im=S.assets["traveler-atlas.webp"],r=E.roles[n.i];
  ellipse(g,x+2,y+1,13,6,"#21342d64");
- if(ready(im)){const cw=im.naturalWidth/5,ch=im.naturalHeight/4,row=n.path.length?1+Math.floor(n.phase)%2:0;g.save();g.translate(x,y);if(n.flip)g.scale(-1,1);g.filter="hue-rotate("+r.color+"deg) saturate(1.1)";g.drawImage(im,n.dir*cw,row*ch,cw,ch,-25,-69,50,69);g.restore();}
+ if(ready(atlas)){const cw=atlas.naturalWidth/4,ch=atlas.naturalHeight/4,col=n.dir===4?3:n.dir===2?(n.path.length?1+Math.floor(n.phase)%2:1):0;g.save();g.translate(x,y);if(n.flip&&n.dir===2)g.scale(-1,1);g.drawImage(atlas,col*cw,n.i*ch,cw,ch,-35,-74,70,74);g.restore();}
+ else if(ready(im)){const cw=im.naturalWidth/5,ch=im.naturalHeight/4,row=n.path.length?1+Math.floor(n.phase)%2:0;g.save();g.translate(x,y);if(n.flip)g.scale(-1,1);g.filter="hue-rotate("+r.color+"deg) saturate(1.1)";g.drawImage(im,n.dir*cw,row*ch,cw,ch,-25,-69,50,69);g.restore();}
  else{ellipse(g,x,y-17,10,18,["#526d45","#b58b58","#647b94"][n.i]);}
  const label=E.workOrder(S.world,n.id).worker;g.font="bold 12px sans-serif";g.textAlign="center";const width=g.measureText(label).width+16;g.fillStyle="#254638e8";g.fillRect(x-width/2,y-86,width,17);g.fillStyle="#fff6da";g.fillText(label,x,y-74);
  ellipse(g,x,y+5,4,2.4,"#ffd686");
 }
-function mount(){if(!S.visible||!S.map)return;if(S.room){renderRoom();return;}const canvas=el("expTerrain");if(!canvas?.getContext)return;const rect=canvas.getBoundingClientRect();if(rect.width>0&&rect.height>0){canvas.width=Math.min(960,Math.max(440,Math.round(rect.width*1.5)));canvas.height=Math.round(canvas.width*rect.height/rect.width);}canvas.addEventListener("pointerdown",e=>{if(e.button!=null&&e.button!==0)return;const r=canvas.getBoundingClientRect(),v=cam(canvas);const x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;travelTo({x:(x-v.ox)/v.scale/TILE,y:(y-v.oy)/v.scale/(TILE*FLAT)});e.preventDefault();});
+function mount(){if(!S.visible||!S.map)return;if(S.room){renderRoom();return;}const canvas=el("expTerrain");if(!canvas?.getContext)return;const rect=canvas.getBoundingClientRect();if(rect.width>0&&rect.height>0){canvas.width=Math.min(960,Math.max(440,Math.round(rect.width*1.5)));canvas.height=Math.round(canvas.width*rect.height/rect.width);}canvas.addEventListener("pointerdown",e=>{if(e.button!=null&&e.button!==0)return;const r=canvas.getBoundingClientRect(),v=cam(canvas);const x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;const target={x:(x-v.ox)/v.scale/TILE,y:(y-v.oy)/v.scale/(TILE*FLAT)},point=root.ShanlanWildEngine?.sites(S.location).find(n=>Math.hypot(n.x-target.x,n.y-target.y)<.66);if(point){if(point.kind==="kitchen"){S.wildPane="cook";travelTo(point);S.callbacks.redraw();}else{if(S.wildPane!=="harvest"){S.wildPane="harvest";S.callbacks.redraw();}wildAction(point.kind==="fish"?"cast":"gather",point.id);}}else travelTo(target);e.preventDefault();});
  document.querySelectorAll?.(".exp-dpad button").forEach(b=>{const dir=b.dataset.dir;const start=e=>{e.preventDefault();S.hold=dir;S.trail=[];stepDirection(dir);b.setPointerCapture?.(e.pointerId);loop();};b.addEventListener("pointerdown",start);for(const evt of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(evt,()=>{S.hold=null;});b.addEventListener("click",e=>{if(e.detail===0)stepDirection(dir);});});
- spriteImage("base-atlas.webp");spriteImage("traveler-atlas.webp");spriteImage("interiors.webp");S.dirty=true;draw();updateCue();updateWorkButtons();loop();
+ spriteImage("base-atlas.webp");spriteImage("traveler-atlas.webp");spriteImage("interiors.webp");spriteImage("wild-atlas.webp");S.dirty=true;draw();updateCue();updateWorkButtons();loop();
 }
 function cam(c){const scale=S.zoom*(c.height/520),ww=(W-1)*TILE*scale,hh=(H-1)*TILE*FLAT*scale;const cp=S.camera||S.pos,px=cp.x*TILE*scale,py=cp.y*TILE*FLAT*scale;return {scale,ox:CLAMP(c.width*.5-px,Math.min(0,c.width-ww-TILE*scale),0),oy:CLAMP(c.height*.54-py,Math.min(0,c.height-hh-TILE*FLAT*scale),0)};}
 const hash=(x,y,k=0)=>((Math.imul(x+11,374761393)^Math.imul(y+23,668265263)^k)>>>0)%1000/1000;
@@ -273,6 +317,7 @@ function terrain(){
 }
 function tree(g,x,y,t,b,i){const v=.75+hash(x|0,y|0,i)*.45;if(t==="rock"){ellipse(g,x+3,y,25*v,13*v,"#24372b42");g.fillStyle="#78847a";g.beginPath();g.moveTo(x-25*v,y);g.lineTo(x-19*v,y-23*v);g.lineTo(x+2*v,y-37*v);g.lineTo(x+23*v,y-17*v);g.lineTo(x+27*v,y);g.closePath();g.fill();g.fillStyle="#b4b9a2";g.beginPath();g.moveTo(x-19*v,y-23*v);g.lineTo(x+2*v,y-37*v);g.lineTo(x+10*v,y-12*v);g.closePath();g.fill();return;}
  ellipse(g,x+9,y+2,29*v,12*v,"#24392d55");
+ const a=S.assets["wild-atlas.webp"];if(ready(a)&&(b.trees==="broad"||b.trees==="bamboo")){const cw=a.naturalWidth/4,ch=a.naturalHeight/4,col=b.trees==="bamboo"?1:0;g.drawImage(a,col*cw,3*ch,cw,ch,x-57*v,y-106*v,114*v,114*v);return;}
  if(b.trees==="bamboo"){for(let j=-2;j<=2;j++){g.strokeStyle=j%2?"#719b54":"#547c43";g.lineWidth=3*v;g.beginPath();g.moveTo(x+j*7,y);g.lineTo(x+j*9+4,y-68*v);g.stroke();for(let k=1;k<=3;k++)ellipse(g,x+j*8+(k%2?8:-8),y-k*18*v,10*v,3*v,"#749c56");}return;}
  if(b.trees==="palm"){g.strokeStyle="#94764f";g.lineWidth=5*v;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-8,y-35*v,x-2,y-67*v);g.stroke();for(let j=0;j<6;j++){const a=j*Math.PI/3;g.strokeStyle=j%2?"#4d8052":"#729b5e";g.lineWidth=7;g.beginPath();g.moveTo(x-2,y-67*v);g.quadraticCurveTo(x+Math.cos(a)*26*v,y-75*v+Math.sin(a)*15*v,x+Math.cos(a)*35*v,y-63*v+Math.sin(a)*22*v);g.stroke();}return;}
  g.fillStyle="#6c5846";g.fillRect(x-3*v,y-35*v,6*v,36*v);
@@ -297,6 +342,7 @@ function draw(){
  // Terrain has already been painted. Render depth sorted sprites to allow foreground occlusion.
  const objects=[],minX=Math.max(1,Math.floor(-v.ox/v.scale/TILE)-2),maxX=Math.min(W-2,Math.ceil((c.width-v.ox)/v.scale/TILE)+2),minY=Math.max(1,Math.floor(-v.oy/v.scale/TILE/FLAT)-2),maxY=Math.min(H-2,Math.ceil((c.height-v.oy)/v.scale/TILE/FLAT)+3);for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const t=S.map.tiles[key(x,y)];if(t==="brush"||t==="rock")objects.push({y,render:()=>tree(g,x*TILE,y*TILE*FLAT,t,b,seed(S.location)%19)});}
  for(const p of S.map.spots)objects.push({y:p.y-.20,render:()=>drawProp(g,p)});
+ for(const n of (root.ShanlanWildEngine?.sites(S.location)||[]))objects.push({y:n.y-.12,render:()=>drawWild(g,n)});
  for(const n of S.people)objects.push({y:n.pos.y,render:()=>drawPerson(g,n)});
  objects.push({y:S.pos.y,render:()=>drawPlayer(g)});
  objects.sort((a,b)=>a.y-b.y);for(const o of objects)o.render();
@@ -309,9 +355,9 @@ function draw(){
 }
 function mini(v,c){const z=el("expMini");if(!z?.getContext)return;const g=z.getContext("2d");if(!g)return;const b=BIOMES[S.map.biome],sx=z.width/W,sy=z.height/H;g.fillStyle=b.grass;g.fillRect(0,0,z.width,z.height);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=S.map.tiles[key(x,y)];g.fillStyle=t==="water"?b.water:["path","clearing","bridge"].includes(t)?"#d6b986":["brush","edge","rock"].includes(t)?b.dark:b.grass;g.fillRect(x*sx,y*sy,sx+.2,sy+.2);}
- g.fillStyle="#fae6a4";for(const p of S.map.spots)g.fillRect(p.x*sx,p.y*sy,4,4);g.strokeStyle="#fff";g.lineWidth=1;g.strokeRect((-v.ox/v.scale/TILE)*sx,(-v.oy/v.scale/TILE/FLAT)*sy,(c.width/v.scale/TILE)*sx,(c.height/v.scale/TILE/FLAT)*sy);for(const n of S.people)ellipse(g,n.pos.x*sx,n.pos.y*sy,2.1,2.1,"#fff2a5");ellipse(g,S.pos.x*sx,S.pos.y*sy,3.8,3.8,"#e98944");
+ g.fillStyle="#fae6a4";for(const p of S.map.spots)g.fillRect(p.x*sx,p.y*sy,4,4);g.strokeStyle="#fff";g.lineWidth=1;g.strokeRect((-v.ox/v.scale/TILE)*sx,(-v.oy/v.scale/TILE/FLAT)*sy,(c.width/v.scale/TILE)*sx,(c.height/v.scale/TILE/FLAT)*sy);for(const n of (root.ShanlanWildEngine?.sites(S.location)||[]))ellipse(g,n.x*sx,n.y*sy,2,2,n.kind==="fish"?"#69e1e0":n.kind==="kitchen"?"#fbe3b1":"#e1ad69");for(const n of S.people)ellipse(g,n.pos.x*sx,n.pos.y*sy,2.1,2.1,"#fff2a5");ellipse(g,S.pos.x*sx,S.pos.y*sy,3.8,3.8,"#e98944");
 }
-function updateCue(){if(!S.pos||!S.map)return;S.near=S.map.spots.find(p=>Math.hypot(p.x-S.pos.x,p.y-S.pos.y)<=1.05)||null;const cue=el("expCue"),btn=el("expInteract");if(cue)cue.textContent=S.trail.length?"行走中…":S.near?"已靠近 "+S.near.name:"點地面行走 · 沿小徑探索";if(btn){btn.disabled=!S.near||S.trail.length>0;btn.textContent=S.near?(S.near.room?"進入「":"收錄「")+S.near.name+"」":"靠近地標";}}
+function updateCue(){if(!S.pos||!S.map)return;const wn=wildNear(),wb=el("expWildNear");if(wb){wb.hidden=!!S.trail.length||!wn;if(wn)wb.textContent=wn.kind==="kitchen"?"🍳 使用料理站":wn.kind==="fish"?"🎣 釣魚台":"🌿 採集 "+root.ShanlanWildData.name(wn.item);}S.near=S.map.spots.find(p=>Math.hypot(p.x-S.pos.x,p.y-S.pos.y)<=1.05)||null;const cue=el("expCue"),btn=el("expInteract");if(cue)cue.textContent=S.trail.length?"行走中…":S.near?"已靠近 "+S.near.name:"點地面行走 · 沿小徑探索";if(btn){btn.disabled=!S.near||S.trail.length>0;btn.textContent=S.near?(S.near.room?"進入「":"收錄「")+S.near.name+"」":"靠近地標";}}
 function travelTo(p,keepNPC=false){if(!S.visible||S.room)return;if(!keepNPC)S.npcFocus=null;const to=E.nearest(S.map,p.x,p.y),path=E.route(S.map,S.pos,to);if(path.length){S.trail=path;while(S.trail.length&&Math.hypot(S.pos.x-S.trail[0].x,S.pos.y-S.trail[0].y)<.04)S.trail.shift();S.target=to;S.dirty=true;updateCue();loop();}else{S.note="地形阻擋，請選擇相連小徑。";note();}}
 function stepDirection(dir){S.npcFocus=null;if(S.room){roomStep(dir);return;}if(!S.map||S.trail.length)return;const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[dir];if(!d)return;const x=Math.round(S.pos.x)+d[0],y=Math.round(S.pos.y)+d[1];if(!E.walkable(S.map,x,y)){S.note="地形阻擋";note();return;}S.trail=[xy(x,y)];updateCue();loop();}
 function note(){const n=el("expNote");if(n)n.textContent=S.note;}
@@ -347,5 +393,5 @@ function leave(){if(S.visible&&!S.room)checkpoint();stop();S.visible=false;}
 function reset(){stop();S.visible=false;S.location=null;S.map=null;S.room=null;S.terrain=null;S.pos=null;S.note="";S.savedKey="";S.people=[];S.camera=null;S.npcFocus=null;}
 if(document.addEventListener){document.addEventListener("keydown",e=>{if(!S.visible||["INPUT","SELECT","TEXTAREA","BUTTON"].includes(e.target?.tagName))return;const k={ArrowUp:"up",w:"up",ArrowDown:"down",s:"down",ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right"}[e.key];if(k){e.preventDefault();if(S.room){roomStep(k);return;}if(!S.keys.has(k)){S.keys.add(k);S.trail=[];stepDirection(k);loop();}}else if(e.key==="Enter"&&!S.room){e.preventDefault();interact();}});document.addEventListener("keyup",e=>{const k={ArrowUp:"up",w:"up",ArrowDown:"down",s:"down",ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right"}[e.key];if(k)S.keys.delete(k);});document.addEventListener("visibilitychange",()=>{if(document.hidden&&S.visible){checkpoint();stop();}else if(S.visible&&!S.room){loop();}});}
 if(root.addEventListener)root.addEventListener("blur",()=>{if(S.visible){S.keys.clear();S.hold=null;}});
-root.ShanlanExploreUI={panel,mount,leave,reset,focus,interact,zoom,npcAction,workFinish,workCancel,roomMove,roomCounter,roomService,roomGear,exitRoom,debug:()=>({pos:S.pos&&{...S.pos},near:S.near?.id||null,room:S.room,visible:S.visible,path:S.trail.length,people:S.people.map(n=>({id:n.id,x:n.pos.x,y:n.pos.y})),work:S.world?.work})};
+root.ShanlanExploreUI={panel,mount,leave,reset,focus,interact,zoom,npcAction,workFinish,workCancel,wildTab,wildAction,wildNearAction,roomMove,roomCounter,roomService,roomGear,exitRoom,debug:()=>({pos:S.pos&&{...S.pos},near:S.near?.id||null,room:S.room,visible:S.visible,path:S.trail.length,people:S.people.map(n=>({id:n.id,x:n.pos.x,y:n.pos.y})),work:S.world?.work})};
 })(typeof window!=="undefined"?window:globalThis);

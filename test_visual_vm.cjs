@@ -5,7 +5,7 @@ const ids=[...source.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);for(const k of id
 let queue=[],clock=0,frameid=0;function frames(n=1000,dt=16){for(let i=0;i<n&&queue.length;i++){const q=queue;queue=[];clock+=dt;q.forEach(f=>f(clock));}}
 function load(saved={},custom={}){
  Object.assign(store,saved);queue=[];const ctx={requestAnimationFrame:f=>{queue.push(f);return ++frameid},innerHeight:800,document:{getElementById:k=>nodes[k]},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},confirm:()=>true,alert:()=>{},console,navigator:{},location:{protocol:"file:"}};
- Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/explore.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
+ Object.assign(ctx,custom);ctx.window=ctx;vm.createContext(ctx);scripts.forEach(s=>vm.runInContext(s,ctx));vm.runInContext(roamScript,ctx);vm.runInContext(campScript,ctx);vm.runInContext(ecoScript,ctx);vm.runInContext(visual,ctx);vm.runInContext(fs.readFileSync(__dirname+"/base.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/stay.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/explore.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/wild.js","utf8"),ctx);vm.runInContext(fs.readFileSync(__dirname+"/travel.js","utf8"),ctx);return ctx;
 }
 const ctx=load(),run=s=>vm.runInContext(s,ctx),view=()=>run("Phase2Preview.view()"),gear=()=>JSON.parse(store.shanlan_gear_preview_v1),exp=()=>JSON.parse(store.shanlan_phase1_demo_preview);
 assert.equal(view().tab,"map");assert.match(nodes.mapApp.innerHTML,/坪林溪畔新手營地/);
@@ -239,3 +239,29 @@ const reload24=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{}
 assert.equal(vm.runInContext('ShanlanWorldUI.exportState().work.completed',reload24),1);
 assert.equal(vm.runInContext('Phase2Preview.view().life.stats.fund',reload24),paid);
 console.log("PASS V2.4 live UI bridge: local residents, accept/finish after walking, verified shared funds, stamina, duplicate rejection and persistence.");
+
+// V2.5 actual UI: walk to harvest plot, collect ingredients, cook, eat, fulfill a local order, persist.
+r23('ShanlanWorldUI.act("pane:explore");ShanlanExploreUI.wildTab("harvest")');
+assert.match(nodes.travelApp.innerHTML,/山野生活/);
+const beforeWild=r23('Phase2Preview.view().life.stats.energy');
+r23('ShanlanExploreUI.wildAction("gather","g0")');frames(450,100);r23('ShanlanExploreUI.wildAction("gather","g0")');
+assert.equal(r23('ShanlanWorldUI.exportState().wild.bag.herb'),2);
+assert.equal(r23('Phase2Preview.view().life.stats.energy'),beforeWild-4);
+r23('ShanlanExploreUI.wildAction("gather","g1")');frames(450,100);r23('ShanlanExploreUI.wildAction("gather","g1")');
+r23('ShanlanExploreUI.wildTab("cook");ShanlanExploreUI.wildAction("cook","tisane")');frames(450,100);r23('ShanlanExploreUI.wildAction("cook","tisane")');
+assert.equal(r23('ShanlanWorldUI.exportState().wild.bag.tisane'),1);
+assert.equal(r23('ShanlanWorldUI.exportState().wild.bag.herb'),1);
+r23('ShanlanExploreUI.wildAction("eat","tisane")');assert(!r23('ShanlanWorldUI.exportState().wild.bag.tisane'));
+const todayDish=r23('ShanlanWildEngine.order(ShanlanWorldUI.exportState()).recipe');
+r23('ShanlanExploreUI.wildAction("cook",'+JSON.stringify(todayDish)+')');
+assert.equal(r23('ShanlanWorldUI.exportState().wild.bag['+JSON.stringify(todayDish)+']'),1);
+const orderFund=r23('Phase2Preview.view().life.stats.fund');
+r23('ShanlanExploreUI.wildTab("trade");ShanlanExploreUI.wildAction("serve",'+JSON.stringify(todayDish)+')');
+assert.equal(r23('ShanlanWorldUI.exportState().wild.served'),1);assert(r23('Phase2Preview.view().life.stats.fund')>orderFund);
+const afterOrder=r23('Phase2Preview.view().life.stats.fund');assert.equal(r23('Phase2Preview.worldWild("serve",'+JSON.stringify(todayDish)+',{x:10,y:10}).ok'),false);
+assert.equal(r23('Phase2Preview.view().life.stats.fund'),afterOrder);
+const reload25=load({...store},{setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+assert.equal(vm.runInContext('ShanlanWorldUI.exportState().wild.served',reload25),1);
+assert.equal(vm.runInContext('Phase2Preview.view().life.stats.fund',reload25),afterOrder);
+assert.equal(vm.runInContext('ShanlanWorldUI.exportState().work.completed',reload25),1);
+console.log("PASS V2.5: real UI, walk to collection, inventory, cook, meal restoration, order and income, duplicate rejection, existing work and reload.");
