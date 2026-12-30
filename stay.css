@@ -1,0 +1,50 @@
+/* campsite simulator — rendered terrain, depth-ordered props, touch-friendly controls */
+.stay-scene{aspect-ratio:16/9;min-height:250px;background-position:center;background-size:100% 100%;margin-top:2px;touch-action:manipulation}
+.stay-scene .journey-light{z-index:150;pointer-events:none}
+.stay-scene-label{position:absolute;top:12px;left:12px;z-index:160;background:#243d2fe8;color:#fcf8e9;padding:5px 11px;font-size:.77rem;font-weight:700;border-radius:20px;letter-spacing:.04em}
+.journey-shell .stay-plot{position:absolute;transform:translate(-50%,-50%);width:19%;height:20%;min-height:0;padding:0;background:transparent;border:0;border-radius:0;overflow:visible;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+.stay-diamond{position:absolute;width:99%;height:58%;top:27%;border-radius:50%;border:1px dashed #eae8c2cc;background:#29452b30;box-shadow:0 2px 9px #2631264a;transform:perspective(180px) rotateX(35deg)}
+.stay-plot.empty .stay-diamond{background:#d3d9ab45;box-shadow:0 0 0 1px #ffffff59}
+.stay-plot.chosen .stay-diamond{border:2px solid #ffe2a5;background:#f0b26145;box-shadow:0 0 15px #fbe3a47d}
+.stay-object{position:absolute;bottom:37%;left:50%;transform:translateX(-50%);width:112%;aspect-ratio:1;filter:drop-shadow(1px 6px 3px #172a214e);pointer-events:none}
+.stay-object.unlit{filter:grayscale(.7) brightness(.72) drop-shadow(1px 6px 3px #172a214e)}
+.stay-sprite{display:block;width:100%;height:100%;background-image:url("./assets/base-atlas.webp");background-position:var(--sx) var(--sy);background-size:400% 300%;background-repeat:no-repeat}
+.stay-plot-label{position:absolute;bottom:-2%;left:50%;transform:translateX(-50%);white-space:nowrap;color:#fff9e6;background:#244232e8;border:1px solid #f0e9cba8;box-shadow:0 2px 5px #152b228c;padding:2px 6px;border-radius:12px;font-size:clamp(.59rem,1.52vw,.78rem);line-height:1.4;font-weight:650;pointer-events:none}
+.stay-plot.empty .stay-plot-label{color:#fff4d0;background:#244232a3;border-color:#e4dec99c}
+.stay-actor,.journey-shell .stay-npc{position:absolute;width:8%;min-width:0;min-height:0;height:auto;padding:0;transform:translate(-50%,-100%);border:0;background:transparent;pointer-events:none;display:block;filter:drop-shadow(2px 3px 2px #26352db5)}
+.stay-actor img,.stay-npc img{width:100%;display:block;object-fit:contain;pointer-events:none}
+.journey-shell .stay-npc{width:7.4%;pointer-events:auto}
+.stay-npc img{filter:hue-rotate(43deg) saturate(.76);animation:stay-patrol 4.2s alternate ease-in-out infinite}
+@keyframes stay-patrol{0%,15%{transform:translateX(-8%)}85%,100%{transform:translateX(8%)}}
+.stay-npc small{position:absolute;left:50%;top:87%;transform:translateX(-50%);color:#fff6df;background:#35523ee8;border:1px solid #efe5caa6;padding:3px 6px;border-radius:9px;white-space:nowrap;font-size:clamp(.56rem,1.35vw,.76rem)}
+.stay-tabs{display:flex;gap:6px;margin:12px 0}.stay-tabs button{flex:1}
+.stay-guidance,.stay-checkin,.stay-person,.stay-event,.stay-summary,.stay-exit{border:1px solid #d8dcca;background:#f2f4e9;border-radius:12px;padding:12px;margin:10px 0;color:#344f3e}
+.stay-checkin h3,.stay-event h3,.stay-kit+h3{margin:0 0 6px;color:#315b48}.stay-checkin p,.stay-person p,.stay-event p{font-size:.85rem;line-height:1.6;margin:5px 0 10px;color:#516953}
+.stay-guidance b{font-size:.85rem;line-height:1.6}.stay-controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.stay-controls:empty{display:none}
+.stay-kit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stay-kitcard{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid #ded8c8;border-radius:11px;background:#fffdf7;padding:9px 6px;min-width:0}
+.stay-kitcard.picked{border:2px solid #416950;background:#e4ead7;padding:8px 5px}
+.stay-kitcard .stay-sprite{width:100%;max-width:104px;aspect-ratio:1;height:auto}
+.stay-kitcard b{font-size:.84rem;color:#2d533d;text-align:center}.stay-kitcard small{font-size:.69rem;color:#6b7566;text-align:center;flex:1}.stay-kitcard button{width:100%;margin-top:3px}
+.stay-status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:5px 0 10px}.stay-status>div{background:#e9ecdd;border-radius:10px;padding:10px 8px;display:flex;flex-direction:column;gap:4px}
+.stay-status b{font-size:1rem;color:#315b48}.stay-status small,.stay-status span{font-size:.72rem;color:#647465}.stay-status progress,.stay-person progress{width:100%;accent-color:#537751;height:9px}
+.stay-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stay-actions button{font-size:.83rem}
+.stay-person-profile{display:flex;align-items:center;gap:10px}.stay-face{background:url("./assets/npc-atlas.webp") var(--fx) var(--fy)/500% 400% no-repeat;display:block;width:64px;flex-shrink:0;aspect-ratio:1;border-radius:9px;border:1px solid #cfccb9}
+.stay-person-profile>div{flex:1;display:grid;gap:3px}.stay-person-profile b{font-size:1.03rem}.stay-person-profile small,.stay-event small,.stay-summary small,.stay-exit small{display:block;color:#667761;font-size:.78rem;line-height:1.5}
+.stay-person,.stay-event{background:#fffdf5}.stay-event{border-left:4px solid #b68d4e}
+.stay-summary{display:grid;gap:4px}.stay-summary strong{font-size:1.08rem}
+.stay-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+.stay-badges>div{display:flex;flex-direction:column;padding:9px;border-radius:9px;background:#efede4;border:1px solid #d9d7c9;color:#7a786e;gap:3px}
+.stay-badges>div.earned{background:#dce9d5;color:#2f5c3a;border-color:#94b08b}
+.stay-badges b{font-size:.82rem}.stay-badges small,.stay-sites small,.stay-log small{font-size:.74rem;color:#64735e}
+.stay-sites{max-height:245px;overflow:auto;border:1px solid #dedeca;border-radius:10px;background:#fffdf5;padding:3px 10px}
+.stay-sites>div,.stay-log>div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #e8e4d6;font-size:.81rem}.stay-sites small{white-space:nowrap}.stay-log{padding:10px 0}.stay-log>div{display:grid}
+.stay-exit{background:#f6eee1;display:grid;gap:7px}.stay-exit button{width:100%}
+@media(max-width:540px){
+ .stay-scene{aspect-ratio:4/3;min-height:245px;background-size:cover;background-position:center}
+ .stay-kit{gap:6px}.stay-kitcard{padding:7px 4px}.stay-kitcard.picked{padding:6px 3px}.stay-kitcard .stay-sprite{max-width:85px}.stay-plot{width:22%}
+ .stay-actor,.journey-shell .stay-npc{width:10%}.stay-object{width:120%}.stay-plot-label{font-size:.59rem}
+ .journey-tabs button{font-size:.71rem;padding:8px 2px}.stay-tabs button{font-size:.78rem;padding:8px 2px}
+ .stay-status>div{padding:8px 5px}.stay-status b{font-size:.88rem}
+}
+@media(prefers-reduced-motion:reduce){.stay-npc img{animation:none}}
