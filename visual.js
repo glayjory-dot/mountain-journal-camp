@@ -44,8 +44,8 @@ function cleanNotes(raw){
   const key=p.camp+"|"+p.kind;if(!seen.has(key)){seen.add(key);out.push({camp:p.camp,kind:p.kind});}}
  return out;
 }
-let notes=[];try{notes=cleanNotes(JSON.parse(localStorage.getItem(NOTE_KEY)))}catch(e){}
-function saveNotes(){try{localStorage.setItem(NOTE_KEY,JSON.stringify(notes));return true;}catch(e){return false;}}
+let notes=[];try{notes=cleanNotes(JSON.parse(ShanlanStorage.getItem(NOTE_KEY)))}catch(e){}
+function saveNotes(){try{ShanlanStorage.setItem(NOTE_KEY,JSON.stringify(notes));return true;}catch(e){return false;}}
 function renderNotes(){
  $("roamNotesCount").textContent=notes.length+" / 40";$("roamNotesGrid").innerHTML=notes.length?notes.map(n=>{
   const c=CAMPS.find(x=>x.id===n.camp),zone=n.kind==="nature"?"trail":"view";return '<article class="roam-note"><img loading="lazy" src="./assets/'+zoneFile(c,zone)+'" alt=""><div><strong>'+esc(c.name)+'</strong><small>'+(n.kind==="nature"?"🌿 自然觀察":"🔭 景觀紀錄")+'</small></div></article>';
@@ -178,8 +178,8 @@ function albumNormalize(raw){
  return out;
 }
 function albumKey(p){return [p.camp,p.season,p.route,p.time,p.weather,p.zone||"camp"].join("|");}
-let photos=[];try{photos=albumNormalize(JSON.parse(localStorage.getItem(ALBUM_KEY)))}catch(e){}
-function saveAlbum(){try{localStorage.setItem(ALBUM_KEY,JSON.stringify(photos));return true;}catch(e){return false;}}
+let photos=[];try{photos=albumNormalize(JSON.parse(ShanlanStorage.getItem(ALBUM_KEY)))}catch(e){}
+function saveAlbum(){try{ShanlanStorage.setItem(ALBUM_KEY,JSON.stringify(photos));return true;}catch(e){return false;}}
 function importAlbum(raw){photos=albumNormalize(raw);saveAlbum();albumPage=0;renderAlbum();}
 function photo(){
  const v=view(),m=v.longplay.active,r=v.life.route;

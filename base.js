@@ -75,10 +75,10 @@ function tick(d){if(d.done)return d;const n={...d},limit={moto:.85,car:.72,campe
 root.ShanlanBaseEngine={CAT,VEH,SIZE,fresh,normalize,cells,occupied,path,valid,materials,expandReason,place,affinity,guestReason,host,chapter,startDrive,tick,GATES};
 if(!root.document)return;
 const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let s;try{s=normalize(JSON.parse(localStorage.getItem(KEY)));}catch(e){s=fresh();}
+let s;try{s=normalize(JSON.parse(ShanlanStorage.getItem(KEY)));}catch(e){s=fresh();}
 let pane="build",choice=null,rot=false,walker=[0,0],walkToken=0,guestId=ids[0],page=0,msg="",drive=null,timer=null;
 const source=()=>{const v=root.Phase2Preview?.view(),vis=root.ShanlanVisual,eco=E.normalize(vis?.exportEcology()||[]),world=root.ShanlanWorldUI?.exportState();return {eco:E.score(eco),rows:eco,tasks:vis?.exportCampTasks()?.length||0,notes:vis?.exportNotes()?.length||0,expeditions:Object.keys(v?.longplay?.records||{}).length,world:root.ShanlanWorldUI?.stamps()||0,explore:root.ShanlanExploreEngine?root.ShanlanExploreEngine.ids.filter(id=>(world?.explore?.found?.[id]||[]).length===root.ShanlanExploreEngine.map(id).spots.length).length:0,roadViews:world?.roadViews?.length||0,work:world?.work?.completed||0,stay:root.ShanlanStayEngine?.count(world?.stay||root.ShanlanStayEngine.fresh())||0,owned:v?.life?.owned||[]};};
-function save(){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){msg+="（裝置儲存失敗，請匯出存檔）";}}
+function save(){try{ShanlanStorage.setItem(KEY,JSON.stringify(s));}catch(e){msg+="（裝置儲存失敗，請匯出存檔）";}}
 const button=(label,cmd,disabled=false,cls="")=>'<button class="'+cls+'" '+(disabled?"disabled ":"")+'onclick="ShanlanBaseUI.act('+esc(JSON.stringify(cmd))+')">'+esc(label)+'</button>';
 const art=(i,cls="")=>'<span class="base-sprite '+cls+'" style="--sx:'+((i%4)*100/3)+'%;--sy:'+Math.floor(i/4)*50+'%"></span>';
 const face=i=>'<span class="base-face" style="--fx:'+((i%5)*25)+'%;--fy:'+(Math.floor(i/5)*100/3)+'%"></span>';

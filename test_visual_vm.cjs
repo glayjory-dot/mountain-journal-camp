@@ -290,3 +290,29 @@ const post26=rr26('ShanlanExploreUI.debug().pos');assert(Math.hypot(post26.x-d26
 rr26('ShanlanExploreUI.immersive()');assert(!nodes.travelApp.innerHTML.includes('class="exp-immersive"'));
 assert.equal(rr26('ShanlanWorldUI.exportState().wild.served'),1);
 console.log("PASS V2.6: UI bridge garage, rental quote/purchase, paid-trip reload and cancellation, simulated pointer joystick movement, immersive mode and previous save retention.");
+
+// V2.7: actual UI construction and isolated trial; formal storage must remain byte-for-byte unchanged.
+const priorStore=JSON.stringify(store);
+const demo27=load({...store},{location:{protocol:"file:",search:"?demo=yard"},setTimeout:f=>{f();return 1},clearTimeout:()=>{},cancelAnimationFrame:()=>{},setInterval:()=>1});
+const r27=s=>vm.runInContext(s,demo27);
+assert.equal(r27('Phase2Preview.view().tab'),"travel");
+assert.equal(r27('ShanlanWorldUI.exportState().stay.active.layout.length'),4);
+assert.equal(r27('ShanlanWorldUI.exportState().stay.kit.length'),15);
+assert.equal(r27('Phase2Preview.view().life.stats.fund'),1500);
+assert.match(nodes.travelApp.innerHTML,/9×7 地塊/);assert.equal((nodes.travelApp.innerHTML.match(/class="yard-cell/g)||[]).length,63);
+nodes.stayScene=node();nodes.stayActor=node();nodes.yardHint=node();
+r27('ShanlanStayUI.cell(4,5)');assert.equal(r27('ShanlanStayUI.debug().actor.join(",")'),"4,5");
+r27('ShanlanWorldUI.act("stay:select:table");ShanlanWorldUI.act("stay:rotate")');assert.match(nodes.travelApp.innerHTML,/yard-build-tools/);
+r27('ShanlanStayUI.cell(3,1)');assert(r27('ShanlanWorldUI.exportState().stay.active.layout.find(p=>p.id==="table").rot'));
+r27('ShanlanWorldUI.act("stay:pane:design");ShanlanWorldUI.act("stay:style:light")');assert.equal(r27('Phase2Preview.view().life.stats.fund'),1535);
+r27('ShanlanWorldUI.act("stay:style:light")');assert.equal(r27('Phase2Preview.view().life.stats.fund'),1535);
+r27('ShanlanWorldUI.act("stay:pane:layout");ShanlanWorldUI.act("stay:remember");ShanlanWorldUI.act("stay:remove:lantern");ShanlanWorldUI.act("stay:restore")');assert.equal(r27('ShanlanWorldUI.exportState().stay.active.layout.length'),4);
+r27('ShanlanStayUI.npc()');assert.match(nodes.travelApp.innerHTML,/露友長篇故事/);
+r27('ShanlanWorldUI.act("stay:chapter")');assert.equal(r27('Phase2Preview.view().life.stats.fund'),1560);
+assert.equal(r27('ShanlanWorldUI.exportState().stay.sites.camp_pinglin.chapter'),1);
+assert.match(nodes.travelApp.innerHTML,/已收藏的故事/);
+assert.equal(JSON.stringify(store),priorStore,"demo must never touch formal storage");
+const demoReload=load({...store},{location:{protocol:"file:",search:"?demo=yard"},setTimeout:f=>{f();return 1}});
+assert.equal(vm.runInContext('Phase2Preview.view().life.stats.fund',demoReload),1500);
+assert.equal(JSON.stringify(store),priorStore);
+console.log("PASS V2.7 actual UI bridge: 63 cells, path movement, rotation, one-time funds and story reward, blueprint, isolated trial reset, production save byte-identical.");

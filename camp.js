@@ -68,9 +68,9 @@ const GEAR_ART={tent:0,sleep:1,bag:2,stove:3,cookware:4,light:5,shelter:6,table:
 const ING_ICON={rice:"🍚",egg:"🥚",noodle:"🍜",beans:"☕",mushroom:"🍄",greens:"🥬",meat:"🥩",tea:"🍵",tofu:"⬜",ginger:"🫚",fruit:"🍎",seaweed:"🌿",sweetpotato:"🍠",corn:"🌽",sauce:"🧂",chicken:"🍗"};
 function create(env){
  const $=id=>document.getElementById(id),overlay=$("campTaskOverlay"),G=root.ShanlanGearEngine;
- let records=[];try{records=normalize(JSON.parse(localStorage.getItem(KEY)),env.camps.map(x=>x.id));}catch(e){}
+ let records=[];try{records=normalize(JSON.parse(ShanlanStorage.getItem(KEY)),env.camps.map(x=>x.id));}catch(e){}
  let task=null,heatStart=0,frame=0;
- const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(records));return true;}catch(e){return false;}};
+ const persist=()=>{try{ShanlanStorage.setItem(KEY,JSON.stringify(records));return true;}catch(e){return false;}};
  const ctx=()=>env.context();
  function renderBook(){
   const count=$("campTaskCount"),box=$("campTaskRecords");if(!count||!box)return;

@@ -71,9 +71,9 @@ const Engine={DATA,LITTER,STAMPS,normalize,score,evolve,spots,cleaned,unlocked,b
 if(typeof module!=="undefined"&&module.exports)module.exports=Engine;root.ShanlanEcologyEngine=Engine;
 function create(opts){
  const $=id=>document.getElementById(id);let rows=[],open=null,bookPage=0,signature="";
- try{rows=normalize(JSON.parse(localStorage.getItem(KEY)));}catch(e){}
+ try{rows=normalize(JSON.parse(ShanlanStorage.getItem(KEY)));}catch(e){}
  const row=camp=>rows.find(r=>r.camp===camp)||blank(camp);
- const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(rows));return true;}catch(e){return false;}};
+ const save=()=>{try{ShanlanStorage.setItem(KEY,JSON.stringify(rows));return true;}catch(e){return false;}};
  function renderBook(){
   const count=$("ecoCount"),list=$("ecoRecords");if(!count||!list)return;
   count.textContent=score(rows)+" / 100";

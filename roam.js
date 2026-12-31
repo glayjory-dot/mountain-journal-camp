@@ -95,12 +95,12 @@ function create(opts){
  const $=id=>document.getElementById(id);
  const stage=$("scenePicture"),layer=$("worldLayer"),sprite=$("traveler"),target=$("walkTarget"),markers=$("worldMarkers"),ecoMarkers=$("ecoMarkers"),joystick=$("roamJoystick"),knob=$("roamKnob");
  let campId="",art="north",campFile="camp.webp",zone="camp",layout=getLayout(zone,art),pos={...layout.spawn},route=[],last=0,frame=0,jx=0,jy=0,pointer=null,keys=new Set(),focusId="",moving=false,viewW=0,viewH=0,worldW=0,worldH=0,cameraX=0,cameraY=0;
- let prefs=cleanPrefs(null);try{prefs=cleanPrefs(JSON.parse(localStorage.getItem(PREF_KEY)));}catch(e){}
+ let prefs=cleanPrefs(null);try{prefs=cleanPrefs(JSON.parse(ShanlanStorage.getItem(PREF_KEY)));}catch(e){}
  let extra=[],targetSite="",patrolPhase=-Math.PI/2;
  let locked=false,pose="stand",dir=1,runMode=false,gait=0,drawnZoom=-1,atlasImage=null;
  const paletteCache=new Map(),atlasUrl="./assets/traveler-atlas.webp";
  const skin=$("travelerSkin"),runBtn=$("roamRun"),poseSelect=$("roamPose"),outfitSelect=$("roamOutfit");
- const savePrefs=()=>{try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(e){}};
+ const savePrefs=()=>{try{ShanlanStorage.setItem(PREF_KEY,JSON.stringify(prefs));}catch(e){}};
  function syncTools(){
   runBtn.setAttribute("aria-pressed",String(runMode));runBtn.textContent=runMode?"🏃 奔跑中":"🚶 步行";
   poseSelect.value=pose;outfitSelect.value=prefs.outfit;
